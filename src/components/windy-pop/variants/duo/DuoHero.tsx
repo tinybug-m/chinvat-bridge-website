@@ -129,7 +129,7 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
   );
 }
 
-const NO_OUT: DogOut = { box: null, mouth: null, arrived: false, moving: false };
+const NO_OUT: DogOut = { box: null, arrived: false, moving: false };
 
 /**
  * "Need anything?": a speech bubble whose tail ends at the dog's mouth and rides with it as the head

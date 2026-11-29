@@ -91,10 +91,16 @@
   visibility: visible;
 }
 
-.line:hover,
 .line:focus-visible {
   background: var(--color-ink);
   color: var(--color-paper);
+}
+
+@media (hover: hover) {
+  .line:hover {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
 }
 
 .line:focus-visible {

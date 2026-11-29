@@ -51,6 +51,7 @@ export function CornerPanel() {
       aria-label="Chat with Windy Pup"
       tabIndex={-1}
       className={styles.panel}
+      data-wp-sheet=""
       data-open={panel || undefined}
       inert={!panel || undefined}
       onTransitionEnd={() => kick(100)}

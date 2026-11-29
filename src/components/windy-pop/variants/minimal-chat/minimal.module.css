@@ -37,7 +37,6 @@
 
 /* Over the page (the corner dog's chat): a plain sheet, so the page does not show through the words. */
 .root[data-floating] {
-  margin-bottom: var(--wp-covered, 0px);
   padding: 0.75rem 1rem;
   border-radius: 1.25rem;
   background: var(--color-paper);
@@ -122,10 +121,12 @@
   width: 2.5rem;
 }
 
-.textButton:hover:not(:disabled),
-.iconButton:hover:not(:disabled) {
-  background: rgb(11 26 38 / 0.06);
-  color: var(--text);
+@media (hover: hover) {
+  .textButton:hover:not(:disabled),
+  .iconButton:hover:not(:disabled) {
+    background: rgb(11 26 38 / 0.06);
+    color: var(--text);
+  }
 }
 
 .textButton:disabled,
@@ -158,12 +159,20 @@
   margin-inline: -0.75rem;
   padding: 1.25rem 0.75rem 0.5rem;
   overflow-y: auto;
-  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgb(11 26 38 / 0.18) transparent;
   font-size: 0.9688rem;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem);
   mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem);
+}
+
+/*
+ * Over the page (the corner sheet) a swipe that reaches the end of the conversation stays in it. In
+ * the page's flow (hero, contact) it carries on to the page: on a phone the chat fills most of the
+ * screen, and containing it left nowhere to put a finger to scroll on.
+ */
+.root[data-floating] .thread {
+  overscroll-behavior: contain;
 }
 
 /* Messages rest on the composer, as in Telegram. */
@@ -584,8 +593,10 @@
   background: rgb(11 26 38 / 0.065);
 }
 
-.root[data-look="bubbles"] .chip:hover:not(:disabled) {
-  background: var(--out);
+@media (hover: hover) {
+  .root[data-look="bubbles"] .chip:hover:not(:disabled) {
+    background: var(--out);
+  }
 }
 
 .root[data-look="bubbles"] .chips[data-after] {
@@ -616,4 +627,18 @@
 
 .root[data-look="bubbles"] .note {
   text-align: center;
+}
+
+/* Touch: every control at least 44px, the size a fingertip needs (sized for a mouse above). */
+@media (pointer: coarse) {
+  .root .textButton,
+  .root .iconButton,
+  .root .down {
+    height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  .root .chip {
+    min-height: 2.75rem;
+  }
 }

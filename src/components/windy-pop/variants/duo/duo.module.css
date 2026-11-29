@@ -279,18 +279,24 @@
   border-width: 0 1px 1px 0;
 }
 
-.window[data-home]:hover {
-  border-color: var(--color-ink-muted);
+@media (hover: hover) {
+  .window[data-home]:hover {
+    border-color: var(--color-ink-muted);
+  }
 }
 
-.window[data-home]:hover .corner {
-  width: 1.4rem;
-  height: 1.4rem;
+@media (hover: hover) {
+  .window[data-home]:hover .corner {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
 }
 
-.hero[data-chat] .window:hover .corner {
-  width: 0.9rem;
-  height: 0.9rem;
+@media (hover: hover) {
+  .hero[data-chat] .window:hover .corner {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
 }
 
 .caption {
@@ -403,11 +409,18 @@
   pointer-events: auto;
 }
 
-.bubble:hover,
-.bubble:focus-visible,
-.window[data-home]:hover .bubble[data-show] {
+.bubble:focus-visible {
   background: var(--color-ink);
   color: var(--color-paper);
+}
+
+/* Hover only where there is one: on touch a tap would leave it stuck inverted. */
+@media (hover: hover) {
+  .bubble:hover,
+  .window[data-home]:hover .bubble[data-show] {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
 }
 
 .bubble:focus-visible {
@@ -621,13 +634,11 @@
 }
 
 .badge[data-open] .badgeText,
-.hit:hover .badgeText,
 .hit:focus-visible .badgeText {
   grid-template-columns: 1fr;
 }
 
 .badge[data-open] .badgeLine,
-.hit:hover .badgeLine,
 .hit:focus-visible .badgeLine {
   opacity: 1;
   transition-delay: 120ms;
@@ -635,16 +646,37 @@
 
 /* Open, the dots give way to the words. */
 .badge[data-open] .badgeDots,
-.hit:hover .badgeDots,
 .hit:focus-visible .badgeDots {
   width: 0;
   opacity: 0;
 }
 
-.hit:hover .badge,
+@media (hover: hover) {
+  .hit:hover .badgeText {
+    grid-template-columns: 1fr;
+  }
+
+  .hit:hover .badgeLine {
+    opacity: 1;
+    transition-delay: 120ms;
+  }
+
+  .hit:hover .badgeDots {
+    width: 0;
+    opacity: 0;
+  }
+}
+
 .hit:focus-visible .badge {
   background: var(--color-ink);
   color: var(--color-paper);
+}
+
+@media (hover: hover) {
+  .hit:hover .badge {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
 }
 
 .hitWrap[data-moving] .badge {
@@ -666,8 +698,10 @@
   z-index: 45;
   left: 0.5rem;
   right: 0.5rem;
-  bottom: 0.5rem;
-  height: min(68svh, 34rem);
+  /* Above a phone's keyboard (--wp-covered, set by the chat), in what is left of the screen. */
+  bottom: calc(0.5rem + var(--wp-covered, 0px));
+  /* Room under the header for the dog sitting on its top edge (about 5rem tall), keyboard or not. */
+  height: min(68svh, 34rem, calc(100svh - var(--wp-covered, 0px) - var(--duo-header) - 5.5rem));
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -690,13 +724,24 @@
   outline: none;
 }
 
+/*
+ * Phones: a drag on the sheet's own header or message line scrolled the page behind it, which read as
+ * the chat refusing to scroll. The conversation and the message box still scroll (they handle their
+ * own drags); the page above the sheet stays scrollable.
+ */
+@media (max-width: 63.99rem) {
+  .panel {
+    touch-action: none;
+  }
+}
+
 @media (min-width: 64rem) {
   .panel {
     left: auto;
     right: calc(1.25rem + 9rem);
-    bottom: 1.25rem;
+    bottom: calc(1.25rem + var(--wp-covered, 0px));
     width: 23.5rem;
-    height: min(36rem, calc(100svh - var(--duo-header) - 3rem));
+    height: min(36rem, calc(100svh - var(--wp-covered, 0px) - var(--duo-header) - 3rem));
     translate: 1rem 0;
     transform-origin: 100% 100%;
   }

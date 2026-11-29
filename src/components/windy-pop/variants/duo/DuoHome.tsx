@@ -22,8 +22,9 @@ export type Spot = "hero" | "corner" | "contact";
 const ANCHORS = ["hero", "window", "heroChat", "contact", "slot", "contactChat", "panel"] as const;
 export type AnchorName = (typeof ANCHORS)[number];
 
-export type DogFrame = { place: Place | null; window: Rect | null; look: Point | null; talk: number; heading: number; sit: boolean };
-export type DogOut = { box: Rect | null; mouth: Point | null; arrived: boolean; moving: boolean };
+/** `place` is the corner dog's (viewport px); the hero and contact stages scroll with the page and place their own dog. */
+export type DogFrame = { place: Place | null; look: Point | null; talk: number; heading: number; sit: boolean };
+export type DogOut = { box: Rect | null; arrived: boolean; moving: boolean };
 export type DogMind = { attention: Attention; mood: Mood; cue: { name: CueName; id: number } | undefined };
 
 type Duo = {
@@ -64,9 +65,8 @@ const WIDE = 1024;
 const LEFT = -1;
 const FRONT = 0;
 
-/** Where the dog stands in its window and its slot, as fractions of their rects. */
+/** Where the dog stands in its window, as fractions of its rect. */
 export const HERO_SPOT = { x: 0.56, ground: 0.822, height: 0.7 };
-const SLOT_SPOT = { x: 0.5, ground: 1, groundOffset: 12, height: 0.82 };
 
 /** The corner dog: its standing height and its margin from the viewport's edges. */
 const corner = (vw: number, vh: number, panelOpen: boolean, panel: Rect | null): Place => {
@@ -94,8 +94,8 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
   const [heroChat, setHeroChat] = useState(false);
   const [panel, setPanel] = useState(false);
 
-  const [frame] = useState(() => createStore<DogFrame>({ place: null, window: null, look: null, talk: 0, heading: LEFT, sit: false }));
-  const [out] = useState(() => createStore<DogOut>({ box: null, mouth: null, arrived: false, moving: false }));
+  const [frame] = useState(() => createStore<DogFrame>({ place: null, look: null, talk: 0, heading: LEFT, sit: false }));
+  const [out] = useState(() => createStore<DogOut>({ box: null, arrived: false, moving: false }));
   const [head] = useState(() => createStore<Point | null>(null));
   const [mind] = useState(() => createStore<DogMind>({ attention: "idle", mood: "neutral", cue: undefined }));
 
@@ -157,18 +157,16 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
         setWide(isWide);
       }
 
-      const win = rectOf(a.window);
+      // Only the corner dog takes its place from here. The hero and contact stages scroll with their
+      // sections and place their own dog (DuoDog), so nothing here changes as the page scrolls past
+      // them: viewport positions for them re-rendered every dog on every scrolled frame.
       let place: Place | null = null;
       let heading = LEFT;
       let sit = false;
-      if (spotNow === "hero" && win) {
-        place = { anchor: "window", x: win.x + win.width * HERO_SPOT.x, y: win.y + win.height * HERO_SPOT.ground, height: Math.min(win.height * HERO_SPOT.height, win.width * 0.7) };
-      } else if (spotNow === "contact") {
-        const slot = rectOf(a.slot);
-        if (slot) place = { anchor: "contact", x: slot.x + slot.width * SLOT_SPOT.x, y: slot.y + slot.height * SLOT_SPOT.ground - SLOT_SPOT.groundOffset, height: Math.min(slot.height * SLOT_SPOT.height, slot.width * 1.05) };
+      if (spotNow === "contact") {
         heading = isWide ? LEFT : FRONT;
         sit = true;
-      } else {
+      } else if (spotNow === "corner") {
         place = corner(vw, vh, l.panel, rectOf(a.panel));
         // At rest in the corner it sits; with the chat open it stands to listen.
         sit = !l.panel;
@@ -190,12 +188,11 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
       const changed =
         moved(prev.place && { x: prev.place.x, y: prev.place.y, h: prev.place.height }, place && { x: place.x, y: place.y, h: place.height }, 0.25) ||
         prev.place?.anchor !== place?.anchor ||
-        moved(prev.window, win, 0.25) ||
         moved(prev.look, look, 2) ||
         Math.abs(prev.talk - l.talk) > 0.02 ||
         prev.heading !== heading ||
         prev.sit !== sit;
-      if (changed) frame.set({ place, window: win ?? prev.window, look, talk: l.talk < 0.02 ? 0 : l.talk, heading, sit });
+      if (changed) frame.set({ place, look, talk: l.talk < 0.02 ? 0 : l.talk, heading, sit });
 
       if (now < l.until || l.talk > 0) raf.current = requestAnimationFrame((t) => loop.current(t));
       else l.last = 0;
@@ -214,7 +211,11 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
     window.addEventListener("pointermove", onPointer, { passive: true });
     const watch = new ResizeObserver(() => kick(300));
     watch.observe(document.body);
+    // A phone's keyboard coming and going moves the corner sheet, and the dog sitting on it.
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", onResize);
     return () => {
+      vv?.removeEventListener("resize", onResize);
       cancelAnimationFrame(raf.current);
       raf.current = 0;
       window.removeEventListener("scroll", onScroll);

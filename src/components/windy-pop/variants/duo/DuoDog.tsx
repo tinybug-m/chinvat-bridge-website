@@ -8,8 +8,8 @@ import type { Place } from "./compat";
 import { useStore, type Rect } from "./store";
 import styles from "./duo.module.css";
 
-const NO_FRAME: DogFrame = { place: null, window: null, look: null, talk: 0, heading: -1, sit: false };
-const NO_OUT: DogOut = { box: null, mouth: null, arrived: false, moving: false };
+const NO_FRAME: DogFrame = { place: null, look: null, talk: 0, heading: -1, sit: false };
+const NO_OUT: DogOut = { box: null, arrived: false, moving: false };
 const NO_MIND: DogMind = { attention: "idle", mood: "neutral", cue: undefined };
 
 /** The dog's box on screen: what the scene reports, or an estimate from where it was asked to stand. */
@@ -177,7 +177,9 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
         className={styles.stage}
         onStateChange={onState}
         onBoxChange={(b) => {
-          if (!report.current) return;
+          // Only the corner dog's box is read (its button). The others scroll with the page, so
+          // reporting theirs re-rendered every listener as the page scrolled.
+          if (!report.current || where !== "corner") return;
           const at = origin();
           const next = { x: b.x + at.x, y: b.y + at.y, width: b.w, height: b.h };
           // Only a real move: the head's sway would re-render the badge every frame and shake it.
@@ -189,11 +191,8 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
           if (!report.current) return;
           const at = origin();
           const next = mouth && { x: mouth.x + at.x, y: mouth.y + at.y };
+          // Read by the speech bubbles straight from `head`, without re-rendering anything.
           duo.head.set(next);
-          // Only a real move: reporting every sway re-rendered the page's listeners every frame.
-          const prev = out.get().mouth;
-          if (prev && next && Math.abs(prev.x - next.x) < 12 && Math.abs(prev.y - next.y) < 12) return;
-          out.set({ ...out.get(), mouth: next });
         }}
         onArrivedChange={(arrived) => {
           if (report.current) out.set({ ...out.get(), arrived });

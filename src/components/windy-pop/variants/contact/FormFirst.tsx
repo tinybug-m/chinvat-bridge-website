@@ -36,25 +36,38 @@ export function FormFirst({ heading, lede, email, noscriptLead, solo, chat = tru
   const buttons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const chatPanel = useRef<HTMLDivElement>(null);
 
-  /** From the dog: open the chat, bring the card into view and, with a mouse, put the caret in it. */
-  function askTheDog() {
-    setChosen("chat");
+  /** Brings the whole chat (its header down to the message line) into view, once it has been built. */
+  function revealChat(then?: () => void) {
     // Two frames: the panel has to be built and no longer inert.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         chatPanel.current?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-        if (window.matchMedia("(pointer: fine)").matches) chatPanel.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
-        else buttons.current.chat?.focus({ preventScroll: true });
+        then?.();
       }),
     );
+  }
+
+  /** From the dog: open the chat, bring the card into view and, with a mouse, put the caret in it. */
+  function askTheDog() {
+    setChosen("chat");
+    revealChat(() => {
+      if (window.matchMedia("(pointer: fine)").matches) chatPanel.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+      else buttons.current.chat?.focus({ preventScroll: true });
+    });
+  }
+
+  function choose(next: Tab) {
+    setChosen(next);
+    // On a phone the chat is shorter than the form it replaces and may start below the screen.
+    if (next === "chat" && tab !== "chat") revealChat();
   }
 
   function onKeyDown(event: KeyboardEvent) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const next: Tab = event.key === "Home" ? "form" : event.key === "End" ? "chat" : tab === "form" ? "chat" : "form";
-    setChosen(next);
+    choose(next);
     buttons.current[next]?.focus();
   }
 
@@ -84,7 +97,7 @@ export function FormFirst({ heading, lede, email, noscriptLead, solo, chat = tru
                     aria-selected={tab === t.key}
                     aria-controls={`contact-panel-${t.key}`}
                     tabIndex={tab === t.key ? 0 : -1}
-                    onClick={() => setChosen(t.key)}
+                    onClick={() => choose(t.key)}
                     onKeyDown={onKeyDown}
                     className="flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-1 text-small font-medium whitespace-nowrap text-ink sm:gap-2 sm:px-2 sm:text-body max-[22.5rem]:[&_svg]:hidden transition-colors hover:bg-haze aria-selected:bg-ink aria-selected:text-paper"
                   >
@@ -95,10 +108,12 @@ export function FormFirst({ heading, lede, email, noscriptLead, solo, chat = tru
                 ))}
               </div>
             ) : null}
-            {/* One cell for both panels: the form sets the height and the chat scrolls inside it. The other panel is
-                inert and clear, not `invisible`: under reduced motion inherited visibility arrives a frame per level. */}
+            {/* One cell for both panels: on a wide screen the form sets the height and the chat scrolls inside it. The
+                other panel is inert and clear, not `invisible`: under reduced motion inherited visibility arrives a frame
+                per level. Below lg the form is far taller than a screen, which put the chat's message line out of
+                sight: there the chat has a screen's height and the form steps out (kept, so a half-written note survives). */}
             <div className="grid">
-              <div id="contact-panel-form" role={chat ? "tabpanel" : undefined} aria-labelledby={chat ? "contact-tab-form" : undefined} inert={tab !== "form" || undefined} className={cn("col-start-1 row-start-1 min-w-0 p-5 sm:p-8", tab !== "form" && "opacity-0")}>
+              <div id="contact-panel-form" role={chat ? "tabpanel" : undefined} aria-labelledby={chat ? "contact-tab-form" : undefined} inert={tab !== "form" || undefined} className={cn("col-start-1 row-start-1 min-w-0 p-5 sm:p-8", tab !== "form" && "opacity-0 max-lg:hidden")}>
                 <EnquiryForm placeholder="For example: we retype orders into three systems every day." />
               </div>
               {chat ? (
@@ -108,7 +123,7 @@ export function FormFirst({ heading, lede, email, noscriptLead, solo, chat = tru
                   role="tabpanel"
                   aria-labelledby="contact-tab-chat"
                   inert={tab !== "chat" || undefined}
-                  className={cn("relative col-start-1 row-start-1 min-w-0 scroll-mt-24", tab !== "chat" && "opacity-0")}
+                  className={cn("relative col-start-1 row-start-1 min-w-0 scroll-mt-24", tab === "chat" ? "max-lg:h-[min(40rem,calc(100svh-9rem))]" : "opacity-0")}
                 >
                   {opened ? (
                     <div className="absolute inset-0 flex flex-col p-4 [--wp-chat-height:100%] sm:px-8 sm:py-5">

@@ -40,7 +40,7 @@ export function ContactShell({ email, noscriptLead = "The form needs JavaScript.
 
 type Invite = { text: string; onClick: () => void };
 
-const STILL = { box: null, mouth: null, arrived: false, moving: false };
+const STILL = { box: null, arrived: false, moving: false };
 
 /**
  * A card with the dog standing on its top edge; the dog looks at it while it is being used.

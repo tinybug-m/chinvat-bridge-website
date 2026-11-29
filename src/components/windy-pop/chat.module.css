@@ -22,13 +22,11 @@
   border-radius: 50%;
 }
 
-.iconButton:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.iconButton:hover {
-  border-color: var(--edge);
+@media (hover: hover) {
+  .iconButton:hover {
+    color: var(--accent);
+    border-color: var(--edge);
+  }
 }
 
 /* ---------- handoff ---------- */
@@ -173,11 +171,13 @@
     0 6px 16px -6px rgb(10 60 100 / 0.7);
 }
 
-.primary:hover:not(:disabled) {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 0 0 1px rgb(235 194 107 / 0.65),
-    0 8px 20px -6px rgb(10 60 100 / 0.8);
+@media (hover: hover) {
+  .primary:hover:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      0 0 0 1px rgb(235 194 107 / 0.65),
+      0 8px 20px -6px rgb(10 60 100 / 0.8);
+  }
 }
 
 .primary:disabled {
@@ -191,7 +191,22 @@
   color: var(--text);
 }
 
-.ghost:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+@media (hover: hover) {
+  .ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+
+/* Touch: at least 44px to tap. */
+@media (pointer: coarse) {
+  .iconButton {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .primary,
+  .ghost {
+    min-height: 2.75rem;
+  }
 }

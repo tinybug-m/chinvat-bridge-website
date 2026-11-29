@@ -85,14 +85,17 @@ export function MinimalChat({ floating = false, onClose }: { floating?: boolean;
     return () => watch.disconnect();
   }, [toBottom]);
 
-  // On a phone the keyboard can cover a fixed layout; lift the chat by the part that is covered.
+  // On a phone the keyboard can cover a fixed layout. The sheet holding the chat (`data-wp-sheet`)
+  // reads --wp-covered to sit above it and shrink to what is left, rather than squeezing the chat.
   const root = useRef<HTMLElement>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv || !floating) return;
     const update = () => {
-      const covered = root.current?.contains(document.activeElement) ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-      root.current?.style.setProperty("--wp-covered", `${Math.round(covered)}px`);
+      const el = root.current;
+      if (!el) return;
+      const covered = el.contains(document.activeElement) ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      (el.closest<HTMLElement>("[data-wp-sheet]") ?? el).style.setProperty("--wp-covered", `${Math.round(covered)}px`);
     };
     vv.addEventListener("resize", update);
     vv.addEventListener("scroll", update);
