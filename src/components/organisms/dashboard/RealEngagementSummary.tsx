@@ -1,43 +1,25 @@
 import { MetricGrid } from "@/components/portal/MetricGrid";
 import type { PricingPlan } from "@/data/pricing";
+import { CLIENT_STATUS_LABELS, renewalLine } from "@/lib/portal/format";
+import type { Customer } from "@/lib/portal/server";
 
-interface RealEngagementSummaryProps {
-  companyName: string | null;
-  website: string | null;
-  planId: string;
-  /** Read once by the dashboard page and shared with RealProjectProgress. */
-  plan: PricingPlan | undefined;
-  status: string;
-  nextBillingDate: string | null;
-  practiceLead: string | null;
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  active: "Active",
-  past_due: "Payment issue",
-  cancelled: "Cancelled",
-  pending: "Awaiting payment",
-  paused: "Paused",
-};
-
-/** The customer's engagement facts. The dashboard's PageHeader carries the heading. */
-export function RealEngagementSummary({
-  companyName,
-  website,
-  planId,
-  plan,
-  status,
-  nextBillingDate,
-  practiceLead,
-}: RealEngagementSummaryProps) {
-
+/** The customer's engagement facts, from their row and Stripe's last reading of the subscription. */
+export function RealEngagementSummary({ customer, plan }: { customer: Customer; plan: PricingPlan | undefined }) {
   const metrics = [
-    { label: "Active service", value: plan ? `SEO ${plan.name} — ${plan.priceLabel}/mo` : planId },
-    { label: "Company", value: companyName ?? "—" },
-    { label: "Domain", value: website ?? "—" },
-    { label: "Status", value: STATUS_LABELS[status] ?? status },
-    { label: "Next billing", value: nextBillingDate ?? "—" },
-    { label: "Practice lead", value: practiceLead ?? "—" },
+    { label: "Service", value: plan ? `${plan.name} — ${plan.priceLabel}${plan.billingPeriod}` : customer.plan_id },
+    { label: "Status", value: CLIENT_STATUS_LABELS[customer.status] ?? customer.status },
+    {
+      label: "Billing",
+      value: renewalLine({
+        status: customer.status,
+        currentPeriodEnd: customer.stripe_current_period_end,
+        cancelAtPeriodEnd: customer.stripe_cancel_at_period_end,
+        manual: customer.next_billing_date,
+      }),
+    },
+    { label: "Company", value: customer.company_name ?? "—" },
+    { label: "Website", value: customer.website ?? "—" },
+    { label: "Practice lead", value: customer.practice_lead ?? "To be assigned" },
   ];
 
   return (

@@ -335,7 +335,7 @@ supabase db push
 | Session handling | `@supabase/ssr` cookies, refreshed in `proxy.ts`; pages verify the user with `auth.getUser()` |
 | Data isolation | Row Level Security on every table; clients can read only their own rows |
 | Privileged access | Service-role key is server-only and never sent to the browser |
-| Admin authorisation | `requireAdmin()` checks an email allow-list (`ADMIN_EMAILS`) on the page **and inside every admin Server Action** |
+| Admin authorisation | Administrators live in `public.admin_users` (managed at `/admin/team`; first one via `scripts/db/admins.mjs`). `requireAdmin()` checks membership and an MFA (aal2) session on the page **and inside every admin Server Action**, and RLS checks it again |
 | Webhook integrity | Stripe signatures are checked against the raw request body before any event is processed |
 | Redirect safety | In production, auth and payment redirect URLs are built from `NEXT_PUBLIC_SITE_URL`, never the request `Host` header; the auth callback only accepts same-site relative paths |
 | Response headers | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a restrictive `Permissions-Policy`, and no `X-Powered-By` |
@@ -412,7 +412,6 @@ NEXT_PUBLIC_SITE_URL=https://your-domain.example
 GOOGLE_SITE_VERIFICATION=
 BING_SITE_VERIFICATION=
 SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=
-ADMIN_EMAILS=admin@your-domain.example
 GMAIL_USER=sender@your-domain.example
 GMAIL_APP_PASSWORD=your-app-password
 ENQUIRY_TO=
@@ -429,7 +428,6 @@ ENQUIRY_TO=
 | `NEXT_PUBLIC_SITE_URL` | Public | **Production** | Canonical origin for metadata, sitemap, robots, and auth and payment redirects |
 | `GOOGLE_SITE_VERIFICATION` / `BING_SITE_VERIFICATION` | Server | Optional | Verification meta tag tokens (only when not verifying by DNS) |
 | `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` | CLI only | Optional | Used by `supabase config push` for the Google provider; not read by the app |
-| `ADMIN_EMAILS` | Server | For admin area | Comma-separated allow-list of admin sign-in emails |
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | **Server only** | For enquiries in production | SMTP sender account and its App Password |
 | `ENQUIRY_TO` | Server | Optional | Destination for enquiries (defaults to the site's contact address) |
 

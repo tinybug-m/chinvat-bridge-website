@@ -52,7 +52,3 @@ export const RECORD_CARD = "space-y-4 rounded-[2px] border border-line bg-paper 
 
 /** The "add new" form: a dashed outline, so it reads as an empty slot. */
 export const NEW_CARD = "space-y-4 rounded-[2px] border border-dashed border-line-strong p-4 sm:p-5";
-
-/** Destructive text action: error red, 44px tall. */
-export const DELETE_CLASS =
-  "inline-flex min-h-11 items-center px-2 text-small font-medium text-signal-error underline decoration-signal-error/35 underline-offset-[0.22em] hover:decoration-signal-error";

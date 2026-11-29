@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Button, ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
 import { EmailLink } from "@/components/atoms/EmailLink";
@@ -8,7 +8,15 @@ import { CheckoutShell } from "@/components/templates/CheckoutShell";
 import { StatusPage } from "@/components/templates/StatusPage";
 import { getStripeClient } from "@/lib/stripe";
 import { getPlanById } from "@/data/pricing";
-import { bindingMatches, checkoutBindingCookieName, isCheckoutSessionId } from "@/lib/checkout-login";
+import { bindingMatches, checkoutBindingCookieName, isBindingToken, isCheckoutSessionId } from "@/lib/checkout-login";
+import { clientAddress } from "@/lib/client-address";
+import { isRateLimited } from "@/lib/rate-limit";
+
+/** Each lookup is a Stripe API call; a real customer reloads this page a handful of times at most. */
+const RATE_WINDOWS = [
+  { name: "10m", limit: 20, windowSeconds: 10 * 60 },
+  { name: "1d", limit: 100, windowSeconds: 24 * 60 * 60 },
+];
 
 export const metadata: Metadata = {
   title: "Subscription Confirmed",
@@ -29,6 +37,12 @@ async function getConfirmedEngagement(sessionId: string | undefined) {
 
   try {
     const bindingToken = (await cookies()).get(checkoutBindingCookieName(process.env.NODE_ENV === "production"))?.value;
+    // Without this browser's binding cookie the answer is the generic page, so Stripe is not asked.
+    if (!isBindingToken(bindingToken)) return null;
+    const headerList = await headers();
+    if (await isRateLimited("checkout-success", clientAddress((name) => headerList.get(name), process.env), RATE_WINDOWS)) {
+      return null;
+    }
     const stripe = getStripeClient();
     const session = await stripe.checkout.sessions.retrieve(sessionId);
     if (!bindingMatches(session.metadata, bindingToken)) return null;

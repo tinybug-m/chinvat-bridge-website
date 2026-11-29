@@ -1,21 +1,19 @@
 "use server";
 
 import { headers } from "next/headers";
-import nodemailer from "nodemailer";
 import { NEEDS, isEmail } from "@/components/home/contact/brief";
-import { CONTACT_EMAIL, SITE_URL } from "@/lib/constants";
+import { SITE_URL } from "@/lib/constants";
+import { sendMail, teamInbox } from "@/lib/mail";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { journeyLines, type JourneyInput } from "@/lib/enquiry-journey";
 import { clientAddress } from "@/lib/client-address";
 import { isRateLimited } from "@/lib/rate-limit";
 
 /*
- * Sends a message from the website straight to the team's inbox through Gmail
- * (Google Workspace) SMTP, so the visitor never leaves the page. Reply-To is
- * the visitor, so answering is one click in Gmail.
- *
- * Configure GMAIL_USER and GMAIL_APP_PASSWORD (see .env.example). Without them
- * a development server logs the email instead of sending it, and production
- * answers "unavailable" so the page can offer the email address instead.
+ * Stores a message from the website as a lead (public.enquiries, worked in /admin/enquiries) and sends
+ * it to the team's inbox through Gmail SMTP (src/lib/mail.ts), so the visitor never leaves the page.
+ * Reply-To is the visitor, so answering is one click in Gmail. The visitor is told it went through
+ * when either the lead was stored or the email was sent; only when both fail do they see an error.
  */
 
 export interface EnquiryInput {
@@ -75,41 +73,52 @@ export async function sendEnquiry(input: EnquiryInput): Promise<EnquiryResult> {
     "",
     "—",
     ...journeyLines(input.journey),
+    `Saved to the enquiries list: ${SITE_URL}/admin/enquiries`,
     `Sent from the website, ${new URL(SITE_URL).hostname.replace(/^www\./, "")}. Reply to this email to answer them directly.`,
   ].join("\n");
 
-  // Test runs (pnpm start:e2e) log instead of emailing, even on a production build with real mail
-  // credentials loaded from .env.local. Never honoured on Vercel's production deployment.
-  if (process.env.ENQUIRY_DELIVERY === "log" && process.env.VERCEL_ENV !== "production") {
-    console.info(`[enquiry] ENQUIRY_DELIVERY=log; not sending.\nSubject: ${subject}`);
-    return { status: "sent" };
-  }
+  const stored = await storeEnquiry({ name, email, company, need, message, journey: journeyLines(input.journey).join("\n") });
 
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
-  if (!user || !pass) {
-    if (process.env.NODE_ENV !== "production") {
-      console.info(`[enquiry] GMAIL_USER / GMAIL_APP_PASSWORD not set; not sending.\nSubject: ${subject}\n\n${text}`);
-      return { status: "sent" };
-    }
-    console.error("[enquiry] GMAIL_USER / GMAIL_APP_PASSWORD missing in production");
-    return { status: "unavailable", message: "Our messages aren’t going through right now." };
-  }
+  const delivery = await sendMail(
+    { to: teamInbox(), subject, text, replyTo: { name, address: email }, fromName: "Chinvat Bridge website" },
+    "enquiry",
+  );
+  const delivered = delivery === "sent" || delivery === "logged";
+  if (stored && delivery === "sent") await markEnquiryDelivered(stored);
 
+  // A stored lead reaches the team through /admin/enquiries even when the email does not.
+  if (delivered || stored) return { status: "sent" };
+  if (delivery === "unavailable") return { status: "unavailable", message: "Our messages aren’t going through right now." };
+  return { status: "error", message: "That didn’t go through." };
+}
+
+/** Saves the lead (service role; public.enquiries is admin-only). Returns its id, or null on failure. */
+async function storeEnquiry(row: { name: string; email: string; company: string; need: string; message: string; journey: string }): Promise<string | null> {
   try {
-    const transport = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
-    await transport.sendMail({
-      from: { name: "Chinvat Bridge website", address: user },
-      to: process.env.ENQUIRY_TO || CONTACT_EMAIL,
-      replyTo: { name, address: email },
-      subject,
-      text,
-    });
-    return { status: "sent" };
+    const { data, error } = await createAdminClient()
+      .from("enquiries")
+      .insert({
+        name: row.name,
+        email: row.email,
+        company: row.company || null,
+        need: row.need || null,
+        message: row.message,
+        journey: row.journey.slice(0, 2000) || null,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      console.error(`[enquiry] store failed (code=${error.code ?? "unknown"})`);
+      return null;
+    }
+    return data.id;
   } catch (error) {
-    // Name and code only: the error object can echo the message, addresses and SMTP replies.
-    const code = error instanceof Error && "code" in error ? String((error as { code?: unknown }).code) : "unknown";
-    console.error(`[enquiry] sendMail failed (${error instanceof Error ? error.name : "error"}, code=${code})`);
-    return { status: "error", message: "That didn’t go through." };
+    console.error(`[enquiry] store failed (${error instanceof Error ? error.name : "error"})`);
+    return null;
   }
+}
+
+async function markEnquiryDelivered(id: string): Promise<void> {
+  const { error } = await createAdminClient().from("enquiries").update({ email_delivered: true }).eq("id", id);
+  if (error) console.error(`[enquiry] delivery flag failed (code=${error.code ?? "unknown"})`);
 }

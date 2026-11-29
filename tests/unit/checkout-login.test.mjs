@@ -21,6 +21,7 @@ function session(overrides = {}, token = "browser-token") {
     mode: "subscription",
     status: "complete",
     payment_status: "paid",
+    amount_total: 4900,
     customer_email: "New.Client@Example.com",
     customer_details: { email: "New.Client@Example.com" },
     subscription: "sub_123",
@@ -123,6 +124,17 @@ test("payment states: paid and no_payment_required sign in; unpaid is pending; o
   const d = deps({ retrieveSession: async () => session({ payment_status: "unpaid" }) });
   assert.equal(await redeemCheckoutLogin(d, input), "payment_pending");
   assert.equal(d.calls.established, 0);
+});
+
+test("a checkout that took no money never signs in straight away: it gets the emailed link", async () => {
+  for (const free of [{ payment_status: "no_payment_required", amount_total: 0 }, { payment_status: "paid", amount_total: 0 }, { payment_status: "paid", amount_total: null }]) {
+    const d = deps({ retrieveSession: async () => session(free) });
+    assert.equal(await redeemCheckoutLogin(d, input), "email_sent", JSON.stringify(free));
+    assert.equal(d.calls.established, 0);
+    assert.equal(d.calls.provisioned, 0, "no account is provisioned or signed in for a free checkout");
+  }
+  const paid = deps();
+  assert.equal(await redeemCheckoutLogin(paid, input), "signed_in");
 });
 
 test("invalid sessions: malformed ids, Stripe errors, mismatched ids and missing metadata", async () => {

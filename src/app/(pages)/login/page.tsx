@@ -19,6 +19,7 @@ const NOTICES: Record<string, string> = {
   checkout_sign_in: "Enter the email you used at checkout and we’ll send you a secure sign-in link.",
   checkout_payment_pending:
     "Your payment is still being confirmed. We’ll email you once it clears; you can also request a sign-in link below.",
+  signed_out_everywhere: "You’ve been signed out on every device.",
   checkout_unavailable: "We couldn’t sign you in automatically just now. Request a sign-in link below and it will arrive by email.",
 };
 

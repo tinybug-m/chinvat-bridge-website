@@ -1,11 +1,19 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getStripeClient } from "@/lib/stripe";
 import { CHECKOUT_LOGIN_TTL_SECONDS, checkoutBindingCookieName, newBindingToken, sha256Hex } from "@/lib/checkout-login";
 import { getSiteOrigin } from "@/lib/site-origin";
 import { getPlanById } from "@/data/pricing";
+import { clientAddress } from "@/lib/client-address";
+import { isRateLimited } from "@/lib/rate-limit";
+
+/** Each attempt creates a Stripe Checkout Session; per client address. */
+const RATE_WINDOWS = [
+  { name: "10m", limit: 10, windowSeconds: 10 * 60 },
+  { name: "1d", limit: 40, windowSeconds: 24 * 60 * 60 },
+];
 
 export interface CheckoutFormValues {
   fullName: string;
@@ -71,6 +79,11 @@ export async function createCheckoutSession(
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
     return { status: "error", message: "Please enter a valid email address.", values };
+  }
+
+  const headerList = await headers();
+  if (await isRateLimited("checkout", clientAddress((name) => headerList.get(name), process.env), RATE_WINDOWS)) {
+    return { status: "error", message: "That’s a few attempts in a row. Please wait a few minutes and try again.", values };
   }
 
   const origin = await getSiteOrigin();

@@ -161,7 +161,15 @@ site_url = "https://www.chinvatbridge.com"
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 # .uk stays allowed while it redirects to .com, so magic links sent before the switch still land.
-additional_redirect_urls = ["https://www.chinvatbridge.com/**", "https://www.chinvatbridge.uk/**", "http://127.0.0.1:3000/**", "http://localhost:3000/**"]
+# Only /auth/callback: every sign-in (email link, Google) returns there, and nothing else needs to.
+# The local origins serve `pnpm dev`; drop them from the hosted project if nobody signs in from a
+# local server against it.
+additional_redirect_urls = [
+  "https://www.chinvatbridge.com/auth/callback**",
+  "https://www.chinvatbridge.uk/auth/callback**",
+  "http://127.0.0.1:3000/auth/callback**",
+  "http://localhost:3000/auth/callback**",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -281,10 +289,11 @@ max_frequency = "5s"
 # enabled = true
 # uri = "pg-functions://postgres/auth/before-user-created-hook"
 
-# This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-# [auth.hook.custom_access_token]
-# enabled = true
-# uri = "pg-functions://<database>/<schema>/<hook_name>"
+# Refuses sessions for password sign-in; the site has none (migration 20261124110000, audit M-1).
+# Enable the same hook in the hosted project: Authentication > Hooks > Customize Access Token.
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/custom_access_token_hook"
 
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]

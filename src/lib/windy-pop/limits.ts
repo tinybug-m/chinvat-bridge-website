@@ -1,4 +1,5 @@
-// In-memory sliding-window limiter for the lab only. One process, resets on restart; deliberately not the Supabase limiter.
+// In-memory burst check, per instance: it only spares the database in a flood. The limits that hold
+// across instances, and the daily budget, are in budget.ts (Supabase, through the route).
 const PER_MINUTE = 10;
 const PER_HOUR = 60;
 const MAX_KEYS = 2000;
@@ -7,12 +8,6 @@ const hits = new Map<string, number[]>();
 
 export function isLabEnabled(): boolean {
   return process.env.NODE_ENV !== "production" || process.env.WINDY_POP_LAB_ENABLED === "1";
-}
-
-export function clientKey(get: (name: string) => string | null): string {
-  const xff = get("x-forwarded-for")?.split(",")[0]?.trim();
-  const raw = xff || get("x-real-ip")?.trim() || "local";
-  return raw.slice(0, 64);
 }
 
 export type LimitResult = { ok: true } | { ok: false; retryAfter: number };

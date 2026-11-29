@@ -1,6 +1,10 @@
 // Shared by the Windy Pup chat client and route. No server-only import: the browser uses the limits too.
 import { z } from "zod";
 
+// No JIT: zod otherwise probes `new Function("")`, which the site's CSP (no 'unsafe-eval', next.config.ts)
+// refuses and reports as a violation in the browser. Interpreted parsing is the same, only slower.
+z.config({ jitless: true });
+
 export const MAX_MESSAGE_CHARS = 1500;
 export const MAX_MESSAGES = 16;
 export const MAX_TOTAL_CHARS = 9000;

@@ -3,7 +3,11 @@ import { getSiteChrome } from "@/lib/content/read";
 import { EVENT_DELTA, EVENT_DONE, EVENT_ERROR, EVENT_MOOD, MAX_BODY_BYTES, chatRequestSchema, type WindyEvent } from "@/lib/windy-pop/chat-schema";
 import { classifyError } from "@/lib/windy-pop/errors";
 import { hasGeminiKey, streamGemini } from "@/lib/windy-pop/gemini";
-import { checkLimit, clientKey, isLabEnabled } from "@/lib/windy-pop/limits";
+import { checkLimit, isLabEnabled } from "@/lib/windy-pop/limits";
+import { chatBudget } from "@/lib/windy-pop/budget";
+import { clientAddress } from "@/lib/client-address";
+import { isRateLimited } from "@/lib/rate-limit";
+import { readBodyLimited } from "@/lib/read-body";
 import { mockStream } from "@/lib/windy-pop/mock";
 import { withMood } from "@/lib/windy-pop/mood";
 import { hasOpenAiKey, providerLabel, streamOpenAi } from "@/lib/windy-pop/openai-compatible";
@@ -31,10 +35,8 @@ export async function GET() {
 export async function POST(request: Request) {
   if (!isLabEnabled()) return new Response(null, { status: 404 });
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return err("unsupported_media_type", 415);
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) return err("payload_too_large", 413);
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) return err("payload_too_large", 413);
+  const raw = await readBodyLimited(request, MAX_BODY_BYTES);
+  if (raw === null) return err("payload_too_large", 413);
 
   let parsedJson: unknown;
   try {
@@ -49,8 +51,18 @@ export async function POST(request: Request) {
   const provider = live();
   if (!mock && !provider) return err("not_configured", 503, "Windy Pup has no model key in this environment.");
 
-  const limit = checkLimit(clientKey((n) => request.headers.get(n)));
+  // Edge-set address only (an IPv6 /64), never a header the visitor chooses.
+  const address = clientAddress((n) => request.headers.get(n), process.env);
+  const limit = checkLimit(address);
   if (!limit.ok) return err("rate_limited", 429, undefined, { "Retry-After": String(limit.retryAfter) });
+  // Mock replies cost nothing, so only live ones count against the shared limits and the daily budget.
+  if (!mock) {
+    const budget = await chatBudget(isRateLimited, address, { WINDY_POP_DAILY_LIMIT: process.env.WINDY_POP_DAILY_LIMIT });
+    if (!budget.ok) {
+      if (budget.scope === "global") console.error("[windy-pop] daily budget reached");
+      return err("rate_limited", 429, undefined, { "Retry-After": String(budget.retryAfter) });
+    }
+  }
 
   const { messages } = parsed.data;
   let systemPrompt = FALLBACK_PROMPT;

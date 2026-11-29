@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { supabaseCookieOptions } from "@/lib/supabase/cookie-options";
 import type { Database } from "@/lib/supabase/database.types";
 import { supabaseConfig } from "@/lib/env";
 
@@ -13,6 +14,7 @@ export async function createClient() {
   const { url, anonKey } = supabaseConfig();
 
   return createServerClient<Database>(url, anonKey, {
+    cookieOptions: supabaseCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -34,6 +34,11 @@ export function newBindingToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+/** A binding token as newBindingToken() makes it: 32 random bytes, base64url (43 characters). */
+export function isBindingToken(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
 export function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
@@ -61,6 +66,8 @@ export interface CheckoutSessionLike {
   mode: string | null;
   status: string | null;
   payment_status: string;
+  /** Smallest currency unit; null or 0 when nothing was charged (a 100% promotion code, a trial). */
+  amount_total?: number | null;
   customer_email: string | null;
   customer_details?: { email?: string | null } | null;
   subscription: string | { id: string } | null;
@@ -77,7 +84,7 @@ export type SessionRejection =
   | "missing_email";
 
 export type SessionCheck =
-  | { ok: true; email: string; subscriptionId: string | null; created: number }
+  | { ok: true; email: string; subscriptionId: string | null; created: number; paid: boolean }
   | { ok: false; reason: SessionRejection };
 
 export function checkCheckoutSession(
@@ -98,7 +105,9 @@ export function checkCheckoutSession(
   const email = (session.customer_details?.email ?? session.customer_email ?? "").trim().toLowerCase();
   if (!email) return { ok: false, reason: "missing_email" };
   const subscriptionId = typeof session.subscription === "string" ? session.subscription : (session.subscription?.id ?? null);
-  return { ok: true, email, subscriptionId, created: session.created };
+  // Money actually taken. A checkout that cost nothing proves nothing about who started it.
+  const paid = session.payment_status === "paid" && typeof session.amount_total === "number" && session.amount_total > 0;
+  return { ok: true, email, subscriptionId, created: session.created, paid };
 }
 
 export interface AuthUserLike {
@@ -186,6 +195,10 @@ export async function redeemCheckoutLogin(
   };
 
   if (deps.isAdminEmail?.(check.email)) return emailFallback();
+  // Signing in straight away is only for a checkout that took money: with a 100% promotion code or a
+  // free trial anyone could otherwise open a session for any address that has no account yet
+  // (security review, 28 Nov 2026). They get the emailed link instead.
+  if (!check.paid) return emailFallback();
 
   try {
     const link = await deps.provisionLoginLink(check.email);

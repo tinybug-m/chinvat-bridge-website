@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getStripeClient } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { scrubUnconfirmedPassword } from "@/lib/supabase/account-hygiene";
 import { stripeWebhookSecret } from "@/lib/env";
 import { handleStripeEvent, isHandledEvent, RetryLaterError, type SyncDeps } from "@/lib/stripe-sync";
 
@@ -33,6 +34,10 @@ function syncDeps(): SyncDeps {
         console.error(`[stripe] account provisioning failed (code=${error?.code ?? "none"})`);
         return null;
       }
+      // An unconfirmed account may have been registered by someone else with a password of their
+      // choosing; the customer record must never be attached to an account that password opens.
+      // Throws on failure, so Stripe redelivers rather than provisioning an unsafe account.
+      await scrubUnconfirmedPassword(supabase, data.user);
       return { id: data.user.id };
     },
     async readCustomer(userId) {

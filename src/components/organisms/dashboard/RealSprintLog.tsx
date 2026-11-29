@@ -1,4 +1,3 @@
-import { ComingSoonNotice } from "@/components/molecules/ComingSoonNotice";
 import { Panel } from "@/components/portal/Panel";
 import { SprintTable } from "@/components/portal/SprintTable";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +13,9 @@ export async function RealSprintLog({ customerId }: { customerId: string }) {
   return (
     <Panel title="Current sprint">
       {!items || items.length === 0 ? (
-        <ComingSoonNotice>Your current sprint will appear here once your consultant sets it up.</ComingSoonNotice>
+        <p className="px-5 py-6 text-small text-pretty text-ink-muted sm:px-6">
+          The deliverables in your current cycle will appear here once your consultant plans them.
+        </p>
       ) : (
         <SprintTable
           rows={items.map((item) => ({

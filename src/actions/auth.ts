@@ -1,8 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSiteOrigin } from "@/lib/site-origin";
+import { clientAddress } from "@/lib/client-address";
+import { isRateLimited } from "@/lib/rate-limit";
+import { signInLinkLimited } from "@/lib/sign-in-limits";
 
 export interface SendMagicLinkResult {
   status: "sent" | "error";
@@ -12,8 +16,15 @@ export interface SendMagicLinkResult {
 export async function sendMagicLink(_prevState: SendMagicLinkResult | null, formData: FormData): Promise<SendMagicLinkResult> {
   const email = formData.get("email");
 
-  if (typeof email !== "string" || !email.includes("@")) {
+  if (typeof email !== "string" || !email.includes("@") || email.length > 254) {
     return { status: "error", message: "Enter a valid email address." };
+  }
+
+  const headerList = await headers();
+  const address = clientAddress((name) => headerList.get(name), process.env);
+  const limited = await signInLinkLimited(isRateLimited, address, email);
+  if (limited) {
+    return { status: "error", message: "You've requested a few links in a row — please wait a few minutes before trying again." };
   }
 
   const origin = await getSiteOrigin();
@@ -25,7 +36,8 @@ export async function sendMagicLink(_prevState: SendMagicLinkResult | null, form
   });
 
   if (error) {
-    console.error("signInWithOtp failed:", error);
+    // Code and status only: the error object can echo the address.
+    console.error(`signInWithOtp failed (code=${error.code ?? "unknown"}, status=${error.status ?? "unknown"})`);
 
     if (error.code === "over_email_send_rate_limit") {
       return {
@@ -54,7 +66,7 @@ export async function signInWithGoogle(): Promise<void> {
   });
 
   if (error || !data.url) {
-    console.error("signInWithOAuth failed:", error);
+    console.error(`signInWithOAuth failed (code=${error?.code ?? "no_url"})`);
     redirect("/login?error=google_auth_failed");
   }
 

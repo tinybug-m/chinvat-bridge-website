@@ -108,10 +108,9 @@ test("rate limiter: 10 per minute, then window slides; 60 per hour; key parsing"
     if (limits.checkLimit("h", now).ok) ok++;
   }
   assert.equal(ok, 60);
-  const get = (h) => (n) => h[n] ?? null;
-  assert.equal(limits.clientKey(get({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" })), "1.2.3.4");
-  assert.equal(limits.clientKey(get({ "x-real-ip": "9.9.9.9" })), "9.9.9.9");
-  assert.equal(limits.clientKey(get({})), "local");
+  // The key is the edge-set client address (src/lib/client-address.ts, tested in client-address.test.mjs):
+  // the visitor's own X-Forwarded-For is no longer trusted (audit 27 Nov 2026).
+  assert.equal(limits.clientKey, undefined);
 });
 
 test("mock stream opens with a mood tag, then the exact label, and is only text", async () => {

@@ -12,9 +12,16 @@ export interface BriefValues {
 
 export const EMPTY_BRIEF: BriefValues = { name: "", email: "", company: "", needs: [], message: "" };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// One plain address: the characters RFC 5321 allows unquoted in the local part, and dot-separated
+// hostname labels. No commas, quotes, angle brackets or spaces, so the value used as the enquiry's
+// Reply-To is always exactly one address (never a list or a "Name <addr>" form).
+const EMAIL_PATTERN =
+  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 
-export const isEmail = (value: string) => EMAIL_PATTERN.test(value.trim());
+export const isEmail = (value: string) => {
+  const trimmed = value.trim();
+  return trimmed.length <= 254 && EMAIL_PATTERN.test(trimmed);
+};
 
 export interface BriefMessage {
   subject: string;

@@ -1,4 +1,5 @@
 import { revalidatePath, revalidateTag } from "next/cache";
+import { readBodyLimited } from "@/lib/read-body";
 import { parseEvent, revalidationPlan, verifySignature } from "@/lib/editorial/signature";
 
 /*
@@ -39,10 +40,8 @@ const json = (status: number, body: unknown) =>
 export async function POST(request: Request) {
   const secret = process.env.EDITORIAL_REVALIDATE_SECRET;
   if (!secret || secret.length < 32) return json(503, { error: "not_configured" });
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (length > MAX_BODY_BYTES) return json(413, { error: "too_large" });
-  const body = await request.text();
-  if (body.length > MAX_BODY_BYTES) return json(413, { error: "too_large" });
+  const body = await readBodyLimited(request, MAX_BODY_BYTES);
+  if (body === null) return json(413, { error: "too_large" });
 
   const check = verifySignature(secret, request.headers.get("x-editorial-timestamp"), request.headers.get("x-editorial-signature"), body);
   if (!check.ok) return json(401, { error: "invalid_signature", reason: check.reason });

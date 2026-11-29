@@ -43,12 +43,12 @@ async function stubMailDelivery(page: Page) {
 
 /*
  * The action allows five sends per client address per ten minutes, keyed on x-forwarded-for, and
- * remembers them in the server's memory. Each test sends from its own address in the IPv6
- * documentation range (RFC 3849), with a random segment per run, so no two tests share that
- * allowance, even across runs against the same long-lived server.
+ * remembers them in the server's memory. Each test sends from its own /64 (the server keys IPv6 on
+ * the /64) in the IPv6 documentation range (RFC 3849), with random segments per run, so no two
+ * tests share that allowance, even across runs against the same long-lived server.
  */
 const hex4 = () => Math.floor(Math.random() * 0x10000).toString(16);
-const RUN = `2001:db8:${hex4()}:${hex4()}`;
+const RUN = `2001:db8:${hex4()}`;
 let client = 0;
 
 test.describe("contact section", () => {
@@ -56,7 +56,7 @@ test.describe("contact section", () => {
 
   test.beforeEach(async ({ page }, testInfo) => {
     client += 1;
-    await page.setExtraHTTPHeaders({ "x-forwarded-for": `${RUN}:${testInfo.parallelIndex.toString(16)}::${client.toString(16)}` });
+    await page.setExtraHTTPHeaders({ "x-forwarded-for": `${RUN}:${((testInfo.parallelIndex << 8) | (client & 0xff)).toString(16)}::1` });
     // The real clock keeps running; fill only moves it forward.
     await page.clock.install();
     await stubMailDelivery(page);

@@ -1,5 +1,37 @@
 import type { NextConfig } from "next";
 
+const isProd = process.env.NODE_ENV === "production";
+
+// Supabase origin, for form-action only: Google sign-in is a form post that redirects through it.
+function supabaseOrigin(): string | null {
+  try {
+    return process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : null;
+  } catch {
+    return null;
+  }
+}
+
+// Pages are static/ISR, so no per-request nonce (it would force every page dynamic). Next's RSC payload
+// and the app's own scripts are inline, hence 'unsafe-inline'; dev (React refresh) also needs eval.
+// The browser loads no third-party origins: fonts are self-hosted and there is no analytics.
+// blob:/data: cover three.js textures and canvas output; Chrome applies form-action to redirects
+// after a form post, so Stripe Checkout, the Stripe billing portal and the Google sign-in hop are listed.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+  "worker-src 'self' blob:",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  `form-action ${["'self'", "https://checkout.stripe.com", "https://billing.stripe.com", supabaseOrigin(), "https://accounts.google.com"].filter(Boolean).join(" ")}`,
+  "frame-ancestors 'none'",
+  ...(isProd ? ["upgrade-insecure-requests"] : []),
+].join("; ");
+
 const nextConfig: NextConfig = {
   // Keeps local screenshots clean; build and runtime errors still surface.
   devIndicators: false,
@@ -29,6 +61,11 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // Disables browser features this site never uses.
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          // Two years, subdomains, preload-eligible. Production only: localhost must stay on http.
+          ...(isProd
+            ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]
+            : []),
         ],
       },
       {

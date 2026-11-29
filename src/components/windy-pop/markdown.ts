@@ -22,6 +22,24 @@ export function safeHref(raw: string): string | null {
   }
 }
 
+/** This site's own hosts: named links to them keep their text alone. */
+const OWN_HOSTS = new Set(["chinvatbridge.com", "www.chinvatbridge.com", "chinvatbridge.uk", "www.chinvatbridge.uk"]);
+
+/** For a safe href that leaves this site, what to show beside its text: the host, or the email address. */
+export function disclosedTarget(href: string): string | null {
+  if (href.startsWith("/")) return null;
+  const url = new URL(href);
+  if (url.protocol === "mailto:") {
+    // A malformed escape (e.g. %E0%A4%A) must not throw while a reply renders.
+    try {
+      return decodeURIComponent(url.pathname);
+    } catch {
+      return url.pathname;
+    }
+  }
+  return OWN_HOSTS.has(url.hostname.toLowerCase()) ? null : url.hostname;
+}
+
 const PATTERN = new RegExp(
   [
     String.raw`\*\*(?=\S)(.+?)(?<=\S)\*\*`, // 1 bold
@@ -50,8 +68,13 @@ export function parseInline(src: string): Inline[] {
     else if (m[5]) out.push({ t: "code", v: m[5] });
     else if (m[6]) {
       const href = safeHref(m[7]);
-      if (href) out.push({ t: "link", href, c: parseInline(m[6]) });
-      else text(m[6]);
+      if (!href) text(m[6]);
+      else {
+        // A named link to anywhere but this site shows where it really goes, so a reply steered by
+        // prompt injection cannot pass off another site (or address) as ours.
+        const shown = disclosedTarget(href);
+        out.push({ t: "link", href, c: shown ? [...parseInline(m[6]), { t: "text", v: ` (${shown})` }] : parseInline(m[6]) });
+      }
     } else {
       const raw = m[8] ?? m[9];
       const href = raw && safeHref(raw);

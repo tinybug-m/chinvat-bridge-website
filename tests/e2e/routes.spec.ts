@@ -26,6 +26,9 @@ const PAGES = [
 const REDIRECTS: [string, string][] = [
   ["/dashboard", "/login"],
   ["/admin", "/login"],
+  ["/admin/customers", "/login"],
+  ["/admin/enquiries", "/login"],
+  ["/dashboard/billing", "/login"],
   ["/subscribe/details", "/pricing"],
   ["/services", "/#services"],
 ];
