@@ -9,7 +9,7 @@ import { Prose } from "@/components/system/Prose";
 import { TextLink } from "@/components/system/TextLink";
 import { SiteShell } from "@/components/templates/SiteShell";
 import { formatPostDate, getArticle, getPublishedPosts, getPublishedSlugs } from "@/lib/blog";
-import { SITE_URL, SITE_NAME } from "@/lib/constants";
+import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, SITE_URL, SITE_NAME } from "@/lib/constants";
 import { SHARED_OPEN_GRAPH } from "@/lib/metadata";
 
 interface PageProps {
@@ -74,6 +74,10 @@ export default async function InsightArticlePage({ params }: PageProps) {
   const url = `${SITE_URL}/insights/${post.meta.slug}`;
   // The same node the root layout declares, so search engines tie each article to the business.
   const organization = { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL };
+  // Articles the backend signs as the company carry the writer's byline; a named author from the backend wins.
+  const named = Boolean(post.meta.author) && post.meta.author !== SITE_NAME;
+  const author = named ? post.meta.author : ARTICLE_AUTHOR;
+  const authorUrl = named ? undefined : ARTICLE_AUTHOR_URL;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -86,8 +90,7 @@ export default async function InsightArticlePage({ params }: PageProps) {
     image: `${SITE_URL}${SHARED_OPEN_GRAPH.images[0].url}`,
     datePublished: post.meta.date,
     dateModified: post.meta.updated ?? post.meta.date,
-    // Every article is signed by the company; a named author waits for a real person's byline.
-    author: post.meta.author === SITE_NAME ? organization : { "@type": "Person", name: post.meta.author },
+    author: { "@type": "Person", name: author, ...(authorUrl ? { url: authorUrl, sameAs: [authorUrl] } : {}), worksFor: { "@id": `${SITE_URL}/#organization` } },
     publisher: organization,
     isPartOf: { "@id": `${SITE_URL}/#website` },
     mainEntityOfPage: url,
@@ -117,6 +120,19 @@ export default async function InsightArticlePage({ params }: PageProps) {
           <aside aria-label="About this article" className="lg:col-span-3">
             <div className="lg:sticky lg:top-28">
               <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-small lg:grid-cols-1">
+                <div>
+                  <dt className="text-ink-muted">Written by</dt>
+                  <dd className="mt-1 text-ink">
+                    {authorUrl ? (
+                      <TextLink href={authorUrl} rel="author noopener" target="_blank">
+                        {author}
+                        <span className="sr-only"> on LinkedIn (opens in a new tab)</span>
+                      </TextLink>
+                    ) : (
+                      author
+                    )}
+                  </dd>
+                </div>
                 <div>
                   <dt className="text-ink-muted">Published</dt>
                   <dd className="mt-1 text-ink">
