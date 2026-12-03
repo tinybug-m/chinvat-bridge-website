@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type FocusEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { sendEnquiry } from "@/actions/enquiry";
-import { NEEDS, buildMessage, isEmail } from "@/components/home/contact/brief";
+import { NEEDS, buildMessage, isEmail, needLabel } from "@/components/home/contact/brief";
 import { readJourney } from "@/components/site/journey";
 import { Button } from "@/components/system/Button";
 import { Input } from "@/components/ui/input";
@@ -155,7 +155,7 @@ export function EnquiryForm({ progressive = false, messageLabel = "How can we he
                 className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong px-4 text-small text-ink transition-colors hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-paper has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt-700"
               >
                 <input type="radio" name={`${id}-need`} value={need} checked={values.need === need} onChange={() => change("need", need)} className="sr-only" />
-                {need}
+                {needLabel(need)}
               </label>
             ))}
           </div>
@@ -176,7 +176,7 @@ export function EnquiryForm({ progressive = false, messageLabel = "How can we he
               </div>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-              <Button type="submit" size="lg" arrow={pending ? undefined : "right"} disabled={pending || !ready} className="max-sm:w-full">
+              <Button type="submit" size="lg" arrow={pending ? undefined : "right"} disabled={pending || !ready} className="shrink-0 max-sm:w-full">
                 {pending ? "Sending…" : "Send message"}
               </Button>
               <p className="text-small text-ink-muted">

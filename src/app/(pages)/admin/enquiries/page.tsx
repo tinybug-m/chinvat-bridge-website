@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { needLabel } from "@/components/home/contact/brief";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminShell } from "@/components/portal/AdminShell";
@@ -73,7 +74,7 @@ export default async function AdminEnquiriesPage({ searchParams }: { searchParam
                     <a href={`mailto:${enquiry.email}?subject=${encodeURIComponent("Your enquiry to Chinvat Bridge")}`} className={LINK}>
                       {enquiry.email}
                     </a>{" "}
-                    · {enquiry.need || "General"} · {formatDateTime(enquiry.created_at)}
+                    · {needLabel(enquiry.need ?? "") || "General"} · {formatDateTime(enquiry.created_at)}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

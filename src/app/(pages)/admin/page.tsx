@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { needLabel } from "@/components/home/contact/brief";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminShell } from "@/components/portal/AdminShell";
@@ -108,7 +109,7 @@ export default async function AdminOverviewPage() {
                         {enquiry.company ? `, ${enquiry.company}` : ""}
                       </Link>
                       <p className="text-small text-ink-muted">
-                        {enquiry.need || "General"} · {formatRelative(enquiry.created_at)}
+                        {needLabel(enquiry.need ?? "") || "General"} · {formatRelative(enquiry.created_at)}
                       </p>
                     </div>
                     <StatusTag tone={enquiry.status === "new" ? "active" : enquiry.status === "won" ? "done" : "waiting"}>

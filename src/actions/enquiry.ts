@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { NEEDS, isEmail } from "@/components/home/contact/brief";
+import { NEEDS, isEmail, needLabel } from "@/components/home/contact/brief";
 import { SITE_URL } from "@/lib/constants";
 import { sendMail, teamInbox } from "@/lib/mail";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -62,12 +62,12 @@ export async function sendEnquiry(input: EnquiryInput): Promise<EnquiryResult> {
     return { status: "limited", message: "That’s a few messages in a row. Please wait a few minutes and try again." };
   }
 
-  const subject = `New enquiry: ${need || "General"} – ${name}${company ? `, ${company}` : ""}`;
+  const subject = `New enquiry: ${needLabel(need) || "General"} – ${name}${company ? `, ${company}` : ""}`;
   const text = [
     `Name: ${name}`,
     `Email: ${email}`,
     `Company: ${company || "—"}`,
-    `Interested in: ${need || "—"}`,
+    `Interested in: ${needLabel(need) || "—"}`,
     "",
     message,
     "",

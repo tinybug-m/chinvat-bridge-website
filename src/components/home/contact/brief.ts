@@ -1,6 +1,23 @@
 import { CONTACT_EMAIL } from "@/lib/constants";
 
 export const NEEDS = ["AI & Automation", "Workflows", "Software & Web", "SEO & Growth", "Not sure yet"] as const;
+export type Need = (typeof NEEDS)[number];
+
+/*
+ * What a topic is called wherever a person reads it: the service names the footer and the /services/
+ * pages use. The values above are the stored keys (enquiries, the chat's follow-ups in settings:site),
+ * so they stay as they are and only the label changes.
+ */
+const NEED_LABELS: Record<Need, string> = {
+  "AI & Automation": "AI Integration",
+  Workflows: "Workflow Automation",
+  "Software & Web": "Custom Software",
+  "SEO & Growth": "SEO & Growth",
+  "Not sure yet": "Not sure yet",
+};
+
+/** A topic's label; a value from before the labels (or any other text) is shown as it is. */
+export const needLabel = (need: string) => NEED_LABELS[need as Need] ?? need;
 
 export interface BriefValues {
   name: string;
@@ -30,7 +47,7 @@ export interface BriefMessage {
 }
 
 export function buildMessage(values: BriefValues): BriefMessage {
-  const needs = NEEDS.filter((need) => values.needs.includes(need));
+  const needs = NEEDS.filter((need) => values.needs.includes(need)).map(needLabel);
   const subject = `Project enquiry: ${needs.length ? needs.join(", ") : "General"}`;
   const body = [
     `Name: ${values.name.trim()}`,

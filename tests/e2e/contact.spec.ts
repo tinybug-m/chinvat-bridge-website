@@ -66,13 +66,13 @@ test.describe("contact section", () => {
     const sends = recordSends(page);
     await page.goto("/");
     await fill(page, "Our weekly reporting.", "Ada Lovelace");
-    await contact(page).getByText("AI & Automation", { exact: true }).click();
+    await contact(page).getByText("AI Integration", { exact: true }).click();
     await send(page).click();
 
     await expect(sent(page)).toBeFocused();
     await expect(contact(page)).toContainText("Thanks, Ada. We’ll reply to ada@example.com.");
     expect(sends).toHaveLength(1);
-    for (const part of ["Ada Lovelace", "ada@example.com", "AI & Automation", "Our weekly reporting."]) {
+    for (const part of ["Ada Lovelace", "ada@example.com", "AI Integration", "Our weekly reporting."]) {
       expect(sends[0]).toContain(part);
     }
   });
