@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
+import { LookToggleButton } from "../../LookToggle";
 import { DuoChat } from "./DuoChat";
 import { useDuo, type DogOut } from "./DuoHome";
 import { useStore } from "./store";
@@ -43,6 +44,7 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
 
   return (
     <section ref={register("hero")} data-hero aria-labelledby="hero-title" className={styles.hero} data-chat={heroChat || undefined}>
+      <LookToggleButton />
       <Container className={styles.heroContainer}>
         <div className={styles.heroGrid}>
           <div className={styles.heroHead} inert={heroChat || undefined}>

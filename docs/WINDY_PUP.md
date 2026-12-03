@@ -18,7 +18,7 @@ with `WINDY_POP_LAB_ENABLED=1` and a model key. Otherwise the pages show the dog
 | Page behaviour | `src/components/windy-pop/variants/{duo,open,contact}/` |
 | Chat | `variants/minimal-chat/`, `useWindyChat.ts`, `Handoff.tsx`, `Markdown.tsx` |
 | Chat server | `src/app/api/windy-pop/chat/route.ts`, `src/lib/windy-pop/` |
-| Looks | `looks.ts`: the hologram (the homepage's default) and the original, via `<WindyPopSkin>` or the stage's `skin` prop. `LookToggle.tsx`: the small button at the bottom left that swaps them |
+| Looks | `looks.ts`: the hologram (the homepage's default) and the original, via `<WindyPopSkin>` or the stage's `skin` prop. `LookToggle.tsx`: the small button at the hero's top right (`LookToggleButton`, in DuoHero) that swaps them |
 | Stills | `public/windy-pop/duo/stand-{ink,colour}.webp`: the hero dog in place, drawn and built (the intro, the pup loader, the no-WebGL hero). `node scripts/windy-pop/capture-stills.mjs` with a dev server running (dev-only page `/windy-pup-capture`); recapture after changing the dog's look (`--look` for another than the default). `ink.webp` is the corner dog's no-WebGL still |
 
 ## How the page opens

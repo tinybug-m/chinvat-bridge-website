@@ -1,9 +1,9 @@
-/* LookToggle: a small pill at the bottom left of the homepage. */
+/* LookToggleButton: a small pill at the hero's top right, just under the header. */
 .lookToggle {
-  position: fixed;
-  left: 0.75rem;
-  bottom: 0.75rem;
-  z-index: 45;
+  position: absolute;
+  top: calc(var(--duo-header) + 0.75rem);
+  right: 0.75rem;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
