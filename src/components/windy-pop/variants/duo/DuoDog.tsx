@@ -144,7 +144,8 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
   /*
    * The pup loader (data-intro="pup"): while it covers the page the hero dog stands on the loader, exactly
    * on its drawing, its layer lifted over the paper, so the drawing turns into the live dog. As the loader
-   * goes the dog trots from there to its place in the hero; its layer comes back down once it is there.
+   * goes the dog trots from there to its place in the hero; its layer comes back down with the loader,
+   * so the walk passes under the header.
    */
   const phase = useLoaderPhase();
   const [pup] = useState(() => where === "hero" && pupIntro());
@@ -169,8 +170,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
       window.removeEventListener("resize", measure);
     };
   }, [pup, phase, el, size]);
-  const [moving, setMoving] = useState(false);
-  const lifted = pup && (phase !== "none" || moving);
+  const lifted = pup && phase !== "none";
   // The loader's drawing gives way to the live dog standing on it.
   useEffect(() => {
     if (!pup || !live) return;
@@ -262,7 +262,6 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
           if (report.current) out.set({ ...out.get(), arrived });
         }}
         onMovingChange={(moving) => {
-          if (pup) setMoving(moving);
           if (report.current) out.set({ ...out.get(), moving });
         }}
       />

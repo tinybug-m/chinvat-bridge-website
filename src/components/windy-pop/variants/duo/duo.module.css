@@ -878,7 +878,7 @@
 
 /* A stage in the page's flow (the hero's window, the contact slot): it scrolls with its section. */
 /* The stage covers its whole section, so the dog can walk in from beyond the edge. */
-/* Over the pup loader (z-index 1000) while the dog stands on it and trots off it (DuoDog). */
+/* Over the pup loader (z-index 1000) while it is on screen (DuoDog); under the header otherwise. */
 .dogIn[data-over-loader] {
   z-index: 1001;
 }
