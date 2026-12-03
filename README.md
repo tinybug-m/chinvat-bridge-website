@@ -89,7 +89,7 @@ It is a single **Next.js 16 App Router** application written in TypeScript. **Su
 | **Admin area** | An allow-listed area for viewing customers and editing their engagement details, progress and sprint items | Implemented (internal) |
 | **Client portal preview** | A public demo of the portal at `/client-portal`, using illustrative example data only | Preview |
 | **SEO foundations** | Canonical URLs, Open Graph and Twitter metadata, JSON-LD, `sitemap.xml`, `robots.txt`, optional search-engine verification tags | Live |
-| **Design studies** | Internal design-review pages (`/bridge-studies`, `/hero-studies/*`) | Development only: they return a 404 in production |
+| **Design studies** | Internal design-review pages (`/bridge-studies`) | Development only: they return a 404 in production |
 
 ---
 

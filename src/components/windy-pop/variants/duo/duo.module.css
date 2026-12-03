@@ -355,6 +355,108 @@
   opacity: 0;
 }
 
+/*
+ * The dog drawn where it will stand (DuoHero), in the still's frame: ink at once, then the seam crosses it
+ * into colour, as the dog is built. It fades as the live dog fades in over it. The colour is revealed by
+ * a clip that slides right while its contents slide back left: transforms only, so the compositor plays
+ * it while the page is still busy.
+ */
+.drawn {
+  --h: min(70cqh, 70cqw);
+  position: absolute;
+  left: calc(56cqw - var(--h) * 0.9);
+  top: calc(82.2cqh - var(--h) * 1.2);
+  width: calc(var(--h) * 1.8);
+  height: calc(var(--h) * 1.3);
+  pointer-events: none;
+  transition: opacity 520ms var(--duo-ease);
+}
+
+.drawnStill,
+.drawnClip,
+.drawnInner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.drawnClip {
+  overflow: hidden;
+  transform: translateX(-100%);
+}
+
+.drawnInner {
+  transform: translateX(100%);
+}
+
+.drawnSeam {
+  position: absolute;
+  top: 4%;
+  bottom: 4%;
+  right: 0;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--color-ink) 18%, var(--color-saffron-500) 50%, var(--color-ink) 82%, transparent);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawn {
+    animation: drawn-in 420ms var(--duo-ease) backwards;
+  }
+
+  .drawnClip {
+    animation: drawn-clip 2.4s var(--ease-drawn) 500ms forwards;
+  }
+
+  .drawnInner {
+    animation: drawn-inner 2.4s var(--ease-drawn) 500ms forwards;
+  }
+
+  .drawnSeam {
+    animation: drawn-seam 2.4s linear 500ms forwards;
+  }
+}
+
+.window[data-live] .drawn,
+.window[data-fallback] .drawn,
+.window:not([data-home]) .drawn {
+  opacity: 0;
+}
+
+@keyframes drawn-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes drawn-clip {
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawn-inner {
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawn-seam {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* "Need anything?": a speech bubble left of the mouth, its tail pointing at it. */
 .bubble {
   --mx: 38.5%;
@@ -776,6 +878,11 @@
 
 /* A stage in the page's flow (the hero's window, the contact slot): it scrolls with its section. */
 /* The stage covers its whole section, so the dog can walk in from beyond the edge. */
+/* Over the pup loader (z-index 1000) while the dog stands on it and trots off it (DuoDog). */
+.dogIn[data-over-loader] {
+  z-index: 1001;
+}
+
 .dogIn {
   position: absolute;
   inset: 0;

@@ -76,6 +76,9 @@ const PLATES: Record<ServicesCollection["items"][number]["key"], PlateConfig> = 
       ins: [
         { x: 200, y: 48, dir: "down" },
         { x: 120, y: 160, dir: "right", penalty: 60 },
+        // A phone's way in: there the full-width button covers the top port and the left lane runs too
+        // close to the flush-left text, so the wire comes down the right margin into the window's edge.
+        { x: 280, y: 160, dir: "left", penalty: 0, next: 1000 },
       ],
       outs: [{ x: 200, y: 264, dir: "down" }],
       keepout: [120, 48, 280, 264],

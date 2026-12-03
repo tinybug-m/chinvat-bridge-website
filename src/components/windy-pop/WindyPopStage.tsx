@@ -1,13 +1,24 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { ThreeStage } from "@/components/three/core/ThreeStage";
 import type { StageHandle, StageState } from "@/components/three/core/types";
+import { LOOKS, type Look } from "./looks";
 import { ATTENTIONS, CUES, MOODS, type Attention, type CueName, type Mood } from "./pose";
 
 export type { Attention as WindyPopAttention, CueName as WindyPopCueName, Mood as WindyPopMood } from "./pose";
 
-const load = () => import("./scene");
+/**
+ * The scene, and (alongside its download) the dog's geometry, which a worker builds once for every
+ * stage on the page. The controller has decided the quality by now, so the density matches the scene's.
+ */
+const load = () => {
+  void Promise.all([import("./dog-data"), import("@/components/three/core/quality")]).then(([{ dogDensity, loadDog }, { detectQuality }]) => {
+    const quality = detectQuality();
+    if (quality.tier !== "none") void loadDog(dogDensity(quality));
+  });
+  return import("./scene");
+};
 
 /** Headings, in radians about the vertical: which way the dog faces while standing still. */
 export const HEADING = {
@@ -105,6 +116,11 @@ export interface WindyPopStageProps {
   look?: { x: number; y: number } | null;
   /** A one-shot gesture; a new id plays it again. */
   cue?: { name: CueName; id: number };
+  /**
+   * A tech look for review (looks.ts): "classic" (default) is the dog as it is. Read once, when the
+   * stage loads. Unset, the nearest WindyPopSkin decides.
+   */
+  skin?: Look;
   /** Ink only: the drawn-to-built seam, as a fraction of the stage's width; right of it the dog is built (night light on dark glass). Default: none, all drawn. */
   seam?: number;
   id?: string;
@@ -127,6 +143,13 @@ export interface WindyPopStageProps {
 }
 
 const PALETTES = { night: 0, ink: 1, duo: 2 } as const;
+
+/** The skin of every stage under it that sets none itself (looks.ts): review pages wrap a whole page in one. */
+const SkinContext = createContext<Look>("classic");
+
+export function WindyPopSkin({ skin, children }: { skin: Look; children: ReactNode }) {
+  return <SkinContext.Provider value={skin}>{children}</SkinContext.Provider>;
+}
 
 /** A stable number for an anchor name (scene inputs are numbers). */
 function anchorKey(anchor: string | undefined) {
@@ -155,8 +178,16 @@ function useInput(handle: RefObject<StageHandle | null>, key: string, value: num
  *                                                                   walk in from the right and sit facing you
  *
  * Under prefers-reduced-motion it does not walk: it glides and fades.
+ *
+ * A look (skin) is compiled into the scene, so a new one builds a new stage: only the stage remounts,
+ * never the page around it.
  */
-export function WindyPopStage({
+export function WindyPopStage(props: WindyPopStageProps) {
+  const inherited = useContext(SkinContext);
+  return <Stage key={props.skin ?? inherited} {...props} />;
+}
+
+function Stage({
   intro = true,
   x = 0,
   enterFrom,
@@ -167,6 +198,7 @@ export function WindyPopStage({
   sit = false,
   aside,
   palette = "night",
+  skin: skinProp,
   seam,
   id = "windy-pop",
   className,
@@ -206,6 +238,11 @@ export function WindyPopStage({
     if (aside !== undefined) handle.current?.set("aside", aside);
   }, [aside]);
   useEffect(() => handle.current?.set("palette", PALETTES[palette]), [palette]);
+  const inherited = useContext(SkinContext);
+  const skin = LOOKS[skinProp ?? inherited];
+  useEffect(() => {
+    if (skin > 0) handle.current?.set("skin", skin);
+  }, [skin]);
   useEffect(() => {
     if (seam !== undefined) handle.current?.set("seam", seam);
   }, [seam]);

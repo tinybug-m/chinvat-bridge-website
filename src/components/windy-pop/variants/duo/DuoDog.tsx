@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { WindyPopStage } from "@/components/windy-pop/WindyPopStage";
 import type { StageState } from "@/components/three/core/types";
 import { HERO_SPOT, useDuo, type DogFrame, type DogMind, type DogOut, type Spot } from "./DuoHome";
@@ -22,6 +22,27 @@ export function useDogBox(): Rect | null {
   if (!p) return null;
   return { x: p.x - p.height * 0.62, y: p.y - p.height, width: p.height * 1.24, height: p.height };
 }
+
+/**
+ * The page loader's phase (components/site/loader, <html data-loading>): "on" while it covers the page,
+ * "out" while it goes, "none" otherwise (gone, never shown, or on the server).
+ */
+type LoaderPhase = "on" | "out" | "none";
+const loaderPhase = (): LoaderPhase => {
+  const value = document.documentElement.getAttribute("data-loading");
+  return value === null ? "none" : value === "" ? "on" : "out";
+};
+const watchLoader = (change: () => void) => {
+  const watch = new MutationObserver(change);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-loading"] });
+  return () => watch.disconnect();
+};
+function useLoaderPhase(): LoaderPhase {
+  return useSyncExternalStore(watchLoader, loaderPhase, () => "none");
+}
+
+/** Whether the page opens with the pup loader (loader-runtime.ts, data-intro="pup"). Read once. */
+const pupIntro = () => typeof document !== "undefined" && document.documentElement.dataset.intro === "pup";
 
 /** The container's size, kept by a ResizeObserver. */
 function useSize(el: HTMLElement | null) {
@@ -87,16 +108,19 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
   // right and is then asked to stand in the corner, so it walks in.
   const [mounted, setMounted] = useState(false);
   const [live, setLive] = useState(false);
-  const [entered, setEntered] = useState(false);
+  // The hero dog first appears where it stands (on the pup loader, or on its drawing in the hero), never
+  // walking in from the edge on the page's first load.
+  const [entered, setEntered] = useState(where === "hero");
   // Hero and contact: the dog walks in from beyond the section's right edge each time the spot
   // becomes this one, and walks back out when it leaves.
   useEffect(() => {
     if (where === "corner") return;
-    if (!active || !live) {
+    if (!active) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- leaves when the spot moves on
       setEntered(false);
       return;
     }
+    if (!live) return;
     const t = setTimeout(() => setEntered(true), 120);
     return () => clearTimeout(t);
   }, [where, active, live]);
@@ -117,6 +141,44 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
     if (!active) setEntered(false);
   }, [where, active, live]);
 
+  /*
+   * The pup loader (data-intro="pup"): while it covers the page the hero dog stands on the loader, exactly
+   * on its drawing, its layer lifted over the paper, so the drawing turns into the live dog. As the loader
+   * goes the dog trots from there to its place in the hero; its layer comes back down once it is there.
+   */
+  const phase = useLoaderPhase();
+  const [pup] = useState(() => where === "hero" && pupIntro());
+  const [onLoader, setOnLoader] = useState<Place | null>(null);
+  useEffect(() => {
+    if (!pup || phase !== "on" || !el) return;
+    const measure = () => {
+      const drawing = document.querySelector<HTMLElement>("[data-pup-from]");
+      if (!drawing) return;
+      const d = drawing.getBoundingClientRect();
+      const a = el.getBoundingClientRect();
+      // The drawing's frame: 1.8 by 1.3 of the dog's height, its feet in the middle, 1.2 of it down.
+      const height = d.height / 1.3;
+      setOnLoader({ anchor: "loader", x: d.left + d.width / 2 - a.left, y: d.top + height * 1.2 - a.top, height });
+    };
+    measure();
+    // Again once the loader's entrance has settled, and on resize.
+    const t = setTimeout(measure, 800);
+    window.addEventListener("resize", measure);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, [pup, phase, el, size]);
+  const [moving, setMoving] = useState(false);
+  const lifted = pup && (phase !== "none" || moving);
+  // The loader's drawing gives way to the live dog standing on it.
+  useEffect(() => {
+    if (!pup || !live) return;
+    const root = document.documentElement;
+    root.setAttribute("data-pup-live", "");
+    return () => root.removeAttribute("data-pup-live");
+  }, [pup, live]);
+
   let place: Place | undefined;
   let heading = f.heading;
   let sit = f.sit;
@@ -126,7 +188,9 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
         ? { anchor: "window", x: win.x + win.width * HERO_SPOT.x, y: win.y + win.height * HERO_SPOT.ground, height: Math.min(win.height * HERO_SPOT.height, win.width * 0.7) }
         : { anchor: "contact", x: win.x + win.width * 0.5, y: win.y + win.height - 12, height: Math.min(win.height * 0.82, win.width * 1.05) };
     const away: Place = { anchor: entered ? "exit" : "enter", x: size.w + spotAt.height * (where === "hero" ? 0.8 : 1.4), y: spotAt.y, height: spotAt.height };
-    place = entered ? spotAt : away;
+    // On the pup loader it waits to be measured there rather than appearing in the hero and walking back.
+    if (pup && phase === "on") place = onLoader ?? undefined;
+    else place = entered ? spotAt : away;
     heading = where === "contact" && entered && !duo.wide ? 0 : -1;
     sit = where === "contact" && entered;
   } else if (where === "corner" && typeof window !== "undefined") {
@@ -198,6 +262,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
           if (report.current) out.set({ ...out.get(), arrived });
         }}
         onMovingChange={(moving) => {
+          if (pup) setMoving(moving);
           if (report.current) out.set({ ...out.get(), moving });
         }}
       />
@@ -205,7 +270,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
 
   if (where !== "corner") {
     return (
-      <div ref={setEl} className={styles.dogIn} aria-hidden="true">
+      <div ref={setEl} className={styles.dogIn} data-over-loader={lifted || undefined} aria-hidden="true">
         {dog}
       </div>
     );

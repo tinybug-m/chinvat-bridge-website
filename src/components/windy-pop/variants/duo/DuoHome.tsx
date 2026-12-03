@@ -124,17 +124,15 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
       const vh = window.innerHeight;
       const a = anchors.current;
 
-      // Where the dog is wanted. Hysteresis: it leaves the hero later than it comes back, and stays
-      // in the contact section once there until most of it has gone.
+      // Where the dog is wanted. Hysteresis: it leaves the hero later than it comes back, and leaves
+      // the contact section only once its top is back near the bottom of the screen.
       const hero = rectOf(a.hero);
       const contact = rectOf(a.contact);
       const scrolledIn = hero ? -hero.y : Infinity;
       const inHero = l.spot === "hero" ? scrolledIn < 0.3 * vh : scrolledIn < 0.14 * vh;
-      const inContact = contact
-        ? l.spot === "contact"
-          ? contact.y < 0.95 * vh && contact.y + contact.height > 0.18 * vh
-          : contact.y < 0.75 * vh && contact.y + contact.height > 0.4 * vh
-        : false;
+      // Below it (the footer) counts as the contact section too: the corner dog does not come back over
+      // the footer's links (on a phone the tall contact section leaves the screen before the page ends).
+      const inContact = contact ? contact.y < (l.spot === "contact" ? 0.95 : 0.75) * vh : false;
       const spotNow: Spot = inHero ? "hero" : inContact ? "contact" : "corner";
       if (spotNow !== l.spot) {
         // The conversation follows the dog: leaving the corner closes its panel; if it was open on

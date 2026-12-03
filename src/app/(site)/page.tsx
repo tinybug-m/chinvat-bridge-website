@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { HomeSections } from "@/components/home/HomeSections";
 import { HomeContact } from "@/components/windy-pop/variants/contact/HomeContact";
-import { getPage } from "@/lib/content/read";
+import { OpenHero } from "@/components/windy-pop/variants/open/OpenHero";
+import { PupHome } from "@/components/windy-pop/variants/open/PupHome";
+import { LookToggle } from "@/components/windy-pop/LookToggle";
+import { getPage, getSiteChrome } from "@/lib/content/read";
+import { isChatAvailable } from "@/lib/windy-pop/availability";
 
 /**
  * The title and description are the layout's defaults (settings:site); the canonical lives here, not
@@ -15,6 +20,23 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function Home() {
-  return <HomeSections contact={<HomeContact />} />;
+/**
+ * The homepage, with the Windy Pup hero (docs/WINDY_PUP.md): the dog opens the page on the pup loader
+ * (components/site/loader) and walks into the hero. The copy is the homepage document's hero block.
+ */
+export default async function Home() {
+  const [page, chrome] = await Promise.all([getPage("/"), getSiteChrome()]);
+  const hero = page?.data.template === "home" ? page.data.blocks[0] : null;
+  if (hero?.type !== "hero") notFound();
+  const { titleLines, lede, primaryCta, secondaryCta } = hero;
+  return (
+    <LookToggle>
+      <PupHome chat={isChatAvailable()}>
+        <HomeSections
+          hero={<OpenHero content={{ eyebrow: chrome.settings.eyebrow, titleLines, lede, primaryCta, secondaryCta }} />}
+          contact={<HomeContact />}
+        />
+      </PupHome>
+    </LookToggle>
+  );
 }

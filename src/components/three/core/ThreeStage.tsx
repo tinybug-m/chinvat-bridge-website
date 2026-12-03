@@ -12,6 +12,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { type SceneLoader, StageController } from "./controller";
+import { holdLoader } from "@/components/site/loader/ready";
 import type { StageHandle, StageState } from "./types";
 
 /*
@@ -30,7 +31,7 @@ import type { StageHandle, StageState } from "./types";
 export interface ThreeStageProps {
   /** Unique per page; used for the dev probe window.__three[id]. */
   id: string;
-  /** Dynamic import of the scene module, e.g. () => import("@/components/three/scenes/seam"). */
+  /** Dynamic import of the scene module, e.g. () => import("@/components/three/scenes/bridge"). */
   load: SceneLoader;
   className?: string;
   style?: CSSProperties;
@@ -89,6 +90,21 @@ export function ThreeStage({
     controller.attach(rootRef.current, hostRef.current);
     return () => controller.detach();
   }, [controller]);
+
+  // A stage on screen at first load keeps the page loader up until its first frame (or its fallback).
+  const releaseLoader = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const box = root.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= window.innerHeight || box.width === 0) return;
+    const release = holdLoader(`stage-${id}`);
+    releaseLoader.current = release;
+    return release;
+  }, [id]);
+  useEffect(() => {
+    if (state === "live" || state === "fallback") releaseLoader.current?.();
+  }, [state]);
 
   return (
     <div

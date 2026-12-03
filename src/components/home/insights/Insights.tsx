@@ -40,32 +40,35 @@ export async function Insights() {
           </TextLink>
         </Reveal>
 
-        <Reveal delay={100} className="lg:col-span-6 lg:col-start-7">
-          <ol className="border-b border-line">
-            {posts.map((post) => (
-              <li key={post.meta.slug} className="border-t border-line">
-                <Link
-                  href={`/insights/${post.meta.slug}`}
-                  prefetch={false}
-                  className="group/row relative grid min-h-16 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-4 md:grid-cols-[1fr_auto_1rem] md:gap-x-6"
-                >
-                  {/* The seam sweeps the row's top rule on hover or focus. */}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 -top-px h-px origin-left scale-x-0 bg-ink transition-transform duration-500 ease-out-quart group-hover/row:scale-x-100 group-focus-visible/row:scale-x-100 motion-reduce:transition-none"
-                  />
-                  <h3 className="col-start-1 row-start-1 text-balance font-display text-body font-medium text-ink transition-colors duration-200 group-hover/row:text-cobalt-700 md:text-lede">
-                    {post.meta.title}
-                  </h3>
-                  <p className="col-start-1 row-start-2 text-small text-ink-muted md:col-start-1">
-                    {post.meta.category}
-                  </p>
-                  <ArrowIcon className="col-start-2 row-span-2 row-start-1 self-center text-ink transition-transform duration-200 ease-out-quart group-hover/row:translate-x-0.5 group-hover/row:text-cobalt-700 motion-reduce:transition-none md:col-start-3" />
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </Reveal>
+        {/* No published articles (a fresh database, an outage upstream): no empty index, just the link. */}
+        {posts.length > 0 && (
+          <Reveal delay={100} className="lg:col-span-6 lg:col-start-7">
+            <ol className="border-b border-line">
+              {posts.map((post) => (
+                <li key={post.meta.slug} className="border-t border-line">
+                  <Link
+                    href={`/insights/${post.meta.slug}`}
+                    prefetch={false}
+                    className="group/row relative grid min-h-16 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-4 md:grid-cols-[1fr_auto_1rem] md:gap-x-6"
+                  >
+                    {/* The seam sweeps the row's top rule on hover or focus. */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 -top-px h-px origin-left scale-x-0 bg-ink transition-transform duration-500 ease-out-quart group-hover/row:scale-x-100 group-focus-visible/row:scale-x-100 motion-reduce:transition-none"
+                    />
+                    <h3 className="col-start-1 row-start-1 text-balance font-display text-body font-medium text-ink transition-colors duration-200 group-hover/row:text-cobalt-700 md:text-lede">
+                      {post.meta.title}
+                    </h3>
+                    <p className="col-start-1 row-start-2 text-small text-ink-muted md:col-start-1">
+                      {post.meta.category}
+                    </p>
+                    <ArrowIcon className="col-start-2 row-span-2 row-start-1 self-center text-ink transition-transform duration-200 ease-out-quart group-hover/row:translate-x-0.5 group-hover/row:text-cobalt-700 motion-reduce:transition-none md:col-start-3" />
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </Reveal>
+        )}
       </Container>
     </Section>
   );

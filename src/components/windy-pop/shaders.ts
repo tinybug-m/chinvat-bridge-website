@@ -1,5 +1,7 @@
 /* GLSL for Windy Pup. Colours are sRGB and written straight out; light layers blend additively. */
 
+import { LOOK_FRAGMENT, LOOK_GLASS, LOOK_GLASS_VERTEX, LOOK_MOUTH, LOOK_VERTEX } from "./looks";
+
 /*
  * The duo palette (scene input `palette` = 2) compiles with INK and DUO: inside the window (input
  * `window`, a white plate) the dog is the night dog, its light added over its own dark glass;
@@ -113,6 +115,7 @@ const COMMON = /* glsl */ `
   uniform float uFade;
   varying vec3 vColour;
   varying float vAlpha;
+  ${LOOK_VERTEX}
 
   /* Sitting to standing. The hind paws lift as they step back, rather than skating. */
   vec3 stance() {
@@ -172,6 +175,9 @@ export const POINT_VERTEX = /* glsl */ `
     vec3 p = mix(aStart, target, e) + swirl;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
+    #ifdef LOOK
+    gl_Position = lookClip(gl_Position);
+    #endif
 
     float born = fract(sin(dot(aStart.xy, vec2(12.9898, 78.233))) * 43758.5453) * 0.45;
     float emerge = smoothstep(born, born + 0.3, uTime);
@@ -191,6 +197,9 @@ export const POINT_VERTEX = /* glsl */ `
     // Sprites under two pixels dim instead of shrinking, so small screens do not flare.
     vAlpha *= min(1.0, pixels / 2.0) * uFade;
     gl_PointSize = max(2.0, pixels) * (1.0 + glint * 0.35);
+    #ifdef LOOK
+    vLook = lookLight((modelMatrix * vec4(p, 1.0)).xyz, vColour, 0.0);
+    #endif
     #ifdef DUO
     // A faint sparkle where the dog crosses the window's edge: a few points by the edge brighten
     // and swell for a moment, each in its own time.
@@ -216,6 +225,7 @@ export const POINT_FRAGMENT = /* glsl */ `
   ${DUO}
   varying float vSpark;
   #endif
+  ${LOOK_FRAGMENT}
   void main() {
     vec2 q = gl_PointCoord - 0.5;
     float r = length(q) * 2.0;
@@ -223,15 +233,24 @@ export const POINT_FRAGMENT = /* glsl */ `
     float halo = pow(max(0.0, 1.0 - r), 2.2) * 0.34;
     float square = step(max(abs(q.x), abs(q.y)), 0.34);
     float a = mix(core + halo, square, vSquare) * vAlpha;
+    #ifdef LOOK
+    float shine = lookShade();
+    #endif
     #ifdef INK
     // Drawn: a crisp dot of ink, no halo. Built: the night light, added over its glass.
     // Faint coat dust thins out faster than the nodes, so the drawing stays crisp, not grey.
     float drawn = clamp(mix(smoothstep(0.5, 0.3, r), square, vSquare) * pow(clamp(vAlpha, 0.0, 1.5), 1.6) * 0.8, 0.0, 1.0) * (1.0 - vBuilt);
     float lit = a * vBuilt;
+    #ifdef LOOK
+    lit *= shine;
+    #endif
     #ifdef DUO
     // Inside the window the dog is built: the night point, added over its dark glass.
     float w = inWindow(gl_FragCoord.xy);
     float dye = a * w;
+    #ifdef LOOK
+    dye *= shine;
+    #endif
     drawn *= 1.0 - w;
     // The sparkle where the dog crosses the edge: a crisp saffron point, never a blot.
     float spark = vSpark * smoothstep(0.5, 0.3, r);
@@ -246,6 +265,9 @@ export const POINT_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(vInk * drawn + vColour * lit, drawn);
     #endif
     #else
+    #ifdef LOOK
+    a *= shine;
+    #endif
     if (a < 0.004) discard;
     gl_FragColor = vec4(vColour, a);
     #endif
@@ -259,11 +281,17 @@ export const LINE_VERTEX = /* glsl */ `
     vec3 p = breeze(jawed(stance()));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
+    #ifdef LOOK
+    gl_Position = lookClip(gl_Position);
+    #endif
     // Strands light as their particles land.
     float drawn = smoothstep(aDelay + 0.72, aDelay + 1.08, uTime);
     float glint = light((modelMatrix * vec4(p, 1.0)).xyz);
     vColour = mix(aColour, vec3(0.97, 0.99, 1.0), clamp(glint * 0.5, 0.0, 0.8));
     vAlpha = aAlpha * drawn * shade(mv) * (1.0 + glint * 1.4) * mix(0.36, 1.0, uPower) * (1.0 - aTear * smoothstep(0.02, 0.2, uJaw)) * uFade;
+    #ifdef LOOK
+    vLook = lookLight((modelMatrix * vec4(p, 1.0)).xyz, vColour, 1.0);
+    #endif
     #ifdef INK
     vInk = inked(aColour, glint);
     vBuilt = built(gl_Position);
@@ -285,14 +313,21 @@ export const LINE_FRAGMENT = /* glsl */ `
   #ifdef DUO
   ${DUO}
   #endif
+  ${LOOK_FRAGMENT}
   void main() {
     #ifdef INK
     float drawn = clamp(vAlpha * 0.5, 0.0, 1.0) * (1.0 - vBuilt);
     float lit = vAlpha * vBuilt;
+    #ifdef LOOK
+    lit *= lookShade();
+    #endif
     #ifdef DUO
     // Inside the window: the night strand, added over the dark glass.
     float w = inWindow(gl_FragCoord.xy);
     float dye = vAlpha * w;
+    #ifdef LOOK
+    dye *= lookShade();
+    #endif
     drawn *= 1.0 - w;
     if (drawn + lit + dye < 0.004) discard;
     gl_FragColor = vec4(vInk * drawn + vColour * lit + vColour * dye, drawn);
@@ -301,8 +336,14 @@ export const LINE_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(vInk * drawn + vColour * lit, drawn);
     #endif
     #else
+    #ifdef LOOK
+    float a = vAlpha * lookShade();
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vColour, a);
+    #else
     if (vAlpha < 0.004) discard;
     gl_FragColor = vec4(vColour, vAlpha);
+    #endif
     #endif
   }
 `;
@@ -317,6 +358,7 @@ export const VOLUME_VERTEX = /* glsl */ `
   uniform float uStand;
   varying vec3 vNormal;
   varying vec3 vView;
+  ${LOOK_GLASS_VERTEX}
   void main() {
     // Pulled in a little so the surface particles sit clear of it.
     vec3 bent = normalize(mix(aSitNormal, normal, uStand));
@@ -326,6 +368,11 @@ export const VOLUME_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     #ifdef INK
     vBuilt = built(gl_Position);
+    #endif
+    #ifdef LOOK
+    vRest = position;
+    vRestNormal = normal;
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
     #endif
   }
 `;
@@ -342,6 +389,7 @@ export const VOLUME_FRAGMENT = /* glsl */ `
   #ifdef DUO
   ${DUO}
   #endif
+  ${LOOK_GLASS}
   void main() {
     vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     float facing = clamp(dot(n, normalize(vView)), 0.0, 1.0);
@@ -350,6 +398,11 @@ export const VOLUME_FRAGMENT = /* glsl */ `
     vec3 colour = vec3(0.018, 0.052, 0.08)
       + vec3(0.012, 0.05, 0.075) * key * key
       + vec3(0.07, 0.36, 0.5) * rim * 0.62;
+    float opacity = 0.86;
+    float windowOpacity = 0.94;
+    #ifdef LOOK
+    colour = lookGlass(colour, rim, key, n);
+    #endif
     float a = uAppear * uFade;
     #ifdef INK
     // Drawn, the glass is only a wash of ink gathering at the edge; built, it is the night glass.
@@ -357,11 +410,11 @@ export const VOLUME_FRAGMENT = /* glsl */ `
     vec4 drawnGlass = vec4(vec3(0.043, 0.102, 0.149) * wash, wash);
     #ifdef DUO
     // Inside the window the glass is the night glass, near opaque so it reads on white paper.
-    drawnGlass = mix(drawnGlass, vec4(colour * a * mix(0.55, 1.0, uPower), 0.94 * a), inWindow(gl_FragCoord.xy));
+    drawnGlass = mix(drawnGlass, vec4(colour * a * mix(0.55, 1.0, uPower), windowOpacity * a), inWindow(gl_FragCoord.xy));
     #endif
-    gl_FragColor = mix(drawnGlass, vec4(colour * a * mix(0.55, 1.0, uPower), 0.86 * a), vBuilt);
+    gl_FragColor = mix(drawnGlass, vec4(colour * a * mix(0.55, 1.0, uPower), opacity * a), vBuilt);
     #else
-    gl_FragColor = vec4(colour * a * mix(0.55, 1.0, uPower), 0.86 * a);
+    gl_FragColor = vec4(colour * a * mix(0.55, 1.0, uPower), opacity * a);
     #endif
   }
 `;
@@ -369,6 +422,7 @@ export const VOLUME_FRAGMENT = /* glsl */ `
 /* The open mouth is moved on the CPU, so its light needs no more than position, colour and size. */
 export const MOUTH_POINT_VERTEX = /* glsl */ `
   ${INK}
+  ${LOOK_MOUTH}
   uniform float uScale;
   attribute vec3 aColour;
   attribute float aAlpha;
@@ -387,6 +441,9 @@ export const MOUTH_POINT_VERTEX = /* glsl */ `
     vAlpha = aAlpha * min(1.0, pixels / 2.0);
     vSquare = 0.0;
     gl_PointSize = max(2.0, pixels);
+    #ifdef LOOK
+    vLook = 1.0;
+    #endif
     #ifdef INK
     vInk = inked(aColour, 0.0);
     vBuilt = built(gl_Position);
@@ -399,6 +456,7 @@ export const MOUTH_POINT_VERTEX = /* glsl */ `
 
 export const MOUTH_LINE_VERTEX = /* glsl */ `
   ${INK}
+  ${LOOK_MOUTH}
   attribute vec3 aColour;
   attribute float aAlpha;
   varying vec3 vColour;
@@ -407,6 +465,9 @@ export const MOUTH_LINE_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     vColour = aColour;
     vAlpha = aAlpha;
+    #ifdef LOOK
+    vLook = 1.0;
+    #endif
     #ifdef INK
     vInk = inked(aColour, 0.0);
     vBuilt = built(gl_Position);

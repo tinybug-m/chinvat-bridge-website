@@ -25,7 +25,6 @@ import type { SceneModule, StageSize } from "@/components/three/core/types";
 import {
   EYE,
   EYE_Z,
-  HEAD_CENTER,
   HEAD_OFFSET,
   HEAD_SCALE,
   HEAD_PIVOT,
@@ -33,7 +32,6 @@ import {
   TAIL_CURVE,
   headSdf,
   jawOpening,
-  jawWeight,
   lipPoint,
   lipY,
   lowerLipY,
@@ -41,7 +39,9 @@ import {
   settle,
   type Vec3,
 } from "./anatomy";
-import { COLOURS, EAR_ROOT, TRAVEL, buildDog, type PartData, type PartName } from "./build";
+import { COLOURS, EAR_ROOT, TRAVEL, type PartData, type PartName } from "./build";
+import { dogDensity, loadDog } from "./dog-data";
+import { PART_ORDER, WIDTH, partArrays, type Attributes, type PartArrays } from "./parts";
 import {
   LINE_FRAGMENT,
   LINE_VERTEX,
@@ -52,7 +52,7 @@ import {
   VOLUME_FRAGMENT,
   VOLUME_VERTEX,
 } from "./shaders";
-import { CUES, CUE_LENGTH, GAIT, bell, hop, legMotion, legOf, sitPoint, trotDrop, trotSpeed } from "./pose";
+import { CUES, CUE_LENGTH, GAIT, bell, hop, legMotion, sitPoint, trotDrop, trotSpeed } from "./pose";
 
 /*
  * The script, in seconds. It forms sitting and dim, switches on, stands, yawns as if just woken,
@@ -109,9 +109,9 @@ const pulse = (time: number, period: number, length: number, offset = 0) => {
 };
 
 const scene: SceneModule = {
-  createScene(ctx) {
+  async createScene(ctx) {
     const low = ctx.quality.tier === "low" || ctx.quality.mobile;
-    const dog = buildDog(low ? 0.5 : 1);
+    const dog = await loadDog(dogDensity(ctx.quality));
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Dev only: ?t=1.2 freezes the formation at that second, ?yaw=1.57 turns the dog for review.
     const frozen = devParam("t");
@@ -122,7 +122,10 @@ const scene: SceneModule = {
     const paletteInput = ctx.input("palette", 0);
     const ink = paletteInput === 1 || paletteInput === 2;
     const duo = paletteInput === 2;
-    const defines = duo ? { INK: "", DUO: "" } : ink ? { INK: "" } : {};
+    const paletteDefines: Record<string, string> = duo ? { INK: "", DUO: "" } : ink ? { INK: "" } : {};
+    // `skin`, read once: a tech look for review (looks.ts); 0, the default, adds nothing.
+    const skin = Math.round(ctx.input("skin", 0));
+    const defines: Record<string, string> = skin > 0 ? { ...paletteDefines, LOOK: String(skin) } : paletteDefines;
     /* Premultiplied "over": the ink palette's blend for its light layers too. */
     const over = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const;
     const lightBlend = ink ? over : ({ blending: AdditiveBlending } as const);
@@ -153,37 +156,41 @@ const scene: SceneModule = {
       uView: { value: new Vector3(1, 1, 2) },
       /* Duo only: how heavily the network is drawn (lighter when the dog is small). */
       uDensity: { value: 1 },
+      /* Looks only: the drawing buffer's width and height in pixels, and the pixel ratio. */
+      uScreen: { value: new Vector3(1, 1, 1) },
     };
-    const light = (vertexShader: string, fragmentShader: string) =>
-      new ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, defines, transparent: true, depthWrite: false, ...lightBlend });
+    const light = (vertexShader: string, fragmentShader: string, extra: Record<string, string> = {}) =>
+      new ShaderMaterial({ uniforms: shared, vertexShader, fragmentShader, defines: { ...defines, ...extra }, transparent: true, depthWrite: false, ...lightBlend });
     const pointMaterial = light(POINT_VERTEX, POINT_FRAGMENT);
     const lineMaterial = light(LINE_VERTEX, LINE_FRAGMENT);
 
     /* Premultiplied "over" (above), so the volume composes correctly with the page behind the canvas. */
     const appear = { value: 0 };
     const volumeMaterial = new ShaderMaterial({
-      uniforms: {
-        uAppear: appear,
-        uStand: shared.uStand,
-        uPower: shared.uPower,
-        uJaw: shared.uJaw,
-        uJawHinge: shared.uJawHinge,
-        uLegSwing: shared.uLegSwing,
-        uLegLift: shared.uLegLift,
-        uLegPivots: shared.uLegPivots,
-        uFade: shared.uFade,
-        uSeam: shared.uSeam,
-        uWindow: shared.uWindow,
-        uView: shared.uView,
-        uDensity: shared.uDensity,
-      },
-      vertexShader: VOLUME_VERTEX,
-      fragmentShader: VOLUME_FRAGMENT,
-      defines,
-      transparent: true,
-      side: DoubleSide,
-      ...over,
-    });
+        uniforms: {
+          uAppear: appear,
+          uStand: shared.uStand,
+          uPower: shared.uPower,
+          uJaw: shared.uJaw,
+          uJawHinge: shared.uJawHinge,
+          uLegSwing: shared.uLegSwing,
+          uLegLift: shared.uLegLift,
+          uLegPivots: shared.uLegPivots,
+          uFade: shared.uFade,
+          uSeam: shared.uSeam,
+          uWindow: shared.uWindow,
+          uView: shared.uView,
+          uDensity: shared.uDensity,
+          uScreen: shared.uScreen,
+          uClock: shared.uClock,
+        },
+        vertexShader: VOLUME_VERTEX,
+        fragmentShader: VOLUME_FRAGMENT,
+        defines,
+        transparent: true,
+        side: DoubleSide,
+        ...over,
+      });
 
     // --- Rig ------------------------------------------------------------------------------
 
@@ -211,122 +218,34 @@ const scene: SceneModule = {
       head.add(ear);
     });
 
-    let seed = 7;
+    // The body's geometry: built once per page in a worker and shared by every stage (parts.ts).
+    let seed = dog.seed;
     const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-
-    /** `origin` is the part's group origin in its data space; `toModel` places data space in the model. */
-    function addPart(group: Object3D, part: PartData, origin: Vec3, toModel: Vec3, kind: "head" | "legs" | null = null) {
-      const hasJaw = kind === "head";
-      // The rig attribute: jaw weight, then which leg carries each point of the trunk and how
-      // firmly (pose.ts).
-      const rigFor = (p: number[], out: Float32Array, i: number) => {
-        out[i * 3] = jawOf(p);
-        if (kind !== "legs") return;
-        const [leg, weight] = legOf(p as Vec3);
-        out[i * 3 + 1] = leg;
-        out[i * 3 + 2] = weight;
-      };
-      // How much of each head vertex belongs to the lower jaw.
-      const jawOf = (p: number[]) => (hasJaw ? jawWeight(p as Vec3) : 0);
-      const attributes = (dots: PartData["points"], points: boolean) => {
-        const n = dots.length;
-        const position = new Float32Array(n * 3);
-        const start = new Float32Array(n * 3);
-        const colour = new Float32Array(n * 3);
-        const normal = new Float32Array(n * 3);
-        const alpha = new Float32Array(n);
-        const delay = new Float32Array(n);
-        const sway = new Float32Array(n);
-        const flow = new Float32Array(n);
-        const edge = new Float32Array(n);
-        const square = new Float32Array(n);
-        const size = new Float32Array(n);
-        const sit = new Float32Array(n * 3);
-        const sitNormals = new Float32Array(n * 3);
-        const bends = new Float32Array(n * 3);
-        // Strands that would span the open mouth fade out instead of stretching across it.
-        const tear = new Float32Array(n);
-        dots.forEach((d, i) => {
-          for (let k = 0; k < 3; k += 1) position[i * 3 + k] = d.p[k] - origin[k];
-          for (let k = 0; k < 3; k += 1) sit[i * 3 + k] = (d.sit ?? d.p)[k] - origin[k];
-          const sitN = d.sitN ?? d.n;
-          if (sitN) sitNormals.set(sitN, i * 3);
-          colour.set(d.colour, i * 3);
-          if (d.n) normal.set(d.n, i * 3);
-          alpha[i] = d.alpha;
-          delay[i] = d.delay;
-          sway[i] = d.sway ?? 0;
-          flow[i] = d.flow ?? 0;
-          edge[i] = d.edge ?? 0;
-          square[i] = d.square ?? 0;
-          size[i] = d.size;
-          rigFor(d.p, bends, i);
-          if (!points) tear[i] = Math.abs(jawOf(d.p) - jawOf(dots[i ^ 1].p)) > 0.4 ? 1 : 0;
-          if (points) {
-            // Where the particle emerges: a wide, loose shell around where the dog will stand.
-            const a = random() * Math.PI * 2;
-            const y = random() * 2 - 1;
-            const r = 0.75 + random() * 0.85;
-            const ring = Math.sqrt(1 - y * y);
-            const from: Vec3 = [Math.cos(a) * ring * r, 1.2 + y * r * 0.75, Math.sin(a) * ring * r];
-            for (let k = 0; k < 3; k += 1) start[i * 3 + k] = from[k] - toModel[k] - origin[k];
-          }
-        });
-        const geometry = new BufferGeometry();
-        const set = (name: string, array: Float32Array, width: number) => geometry.setAttribute(name, new BufferAttribute(array, width));
-        set("position", position, 3);
-        set("aColour", colour, 3);
-        set("aNormal", normal, 3);
-        set("aSit", sit, 3);
-        set("aSitNormal", sitNormals, 3);
-        set("aAlpha", alpha, 1);
-        set("aDelay", delay, 1);
-        set("aSway", sway, 1);
-        set("aFlow", flow, 1);
-        set("aRig", bends, 3);
-        set("aTear", tear, 1);
-        set("aEdge", edge, 1);
-        if (points) {
-          set("aStart", start, 3);
-          set("aSize", size, 1);
-          set("aSquare", square, 1);
-        }
-        return geometry;
-      };
-
-      const volume = new BufferGeometry();
-      const positions = new Float32Array(part.mesh.positions.length);
-      part.mesh.positions.forEach((v, i) => (positions[i] = v - origin[i % 3]));
-      volume.setAttribute("position", new BufferAttribute(positions, 3));
-      volume.setAttribute("normal", new BufferAttribute(new Float32Array(part.mesh.normals), 3));
-      const sitting = new Float32Array((part.mesh.sit ?? part.mesh.positions).map((v, i) => v - origin[i % 3]));
-      volume.setAttribute("aSit", new BufferAttribute(sitting, 3));
-      volume.setAttribute("aSitNormal", new BufferAttribute(new Float32Array(part.mesh.sitNormals ?? part.mesh.normals), 3));
-      const rigs = new Float32Array(positions.length);
-      for (let i = 0; i < positions.length / 3; i += 1) rigFor(part.mesh.positions.slice(i * 3, i * 3 + 3), rigs, i);
-      volume.setAttribute("aRig", new BufferAttribute(rigs, 3));
-      volume.setIndex(part.mesh.indices);
-      const mesh = new Mesh(volume, volumeMaterial);
+    const geometryOf = (attributes: Attributes, index?: Uint32Array) => {
+      const geometry = new BufferGeometry();
+      for (const [name, array] of Object.entries(attributes)) geometry.setAttribute(name, new BufferAttribute(array, WIDTH[name]));
+      if (index) geometry.setIndex(new BufferAttribute(index, 1));
+      return geometry;
+    };
+    /** A part's volume, lines and points under `group`. */
+    function addArrays(group: Object3D, part: PartArrays, volume = volumeMaterial) {
+      const mesh = new Mesh(geometryOf(part.volume, part.index), volume);
       mesh.renderOrder = 0;
-
-      const lines = new LineSegments(attributes(part.lines, false), lineMaterial);
+      const lines = new LineSegments(geometryOf(part.lines), lineMaterial);
       lines.renderOrder = 2;
-      const points = new Points(attributes(part.points, true), pointMaterial);
+      const points = new Points(geometryOf(part.points), pointMaterial);
       points.renderOrder = 3;
       for (const object of [mesh, lines, points]) {
         object.frustumCulled = false; // vertices fly in from outside their final bounds
         group.add(object);
       }
     }
-
-    const placement: Record<PartName, [Group, Vec3, Vec3]> = {
-      body: [torso, [0, 0, 0], [0, 0, 0]],
-      tail: [tail, settle(TAIL_CURVE[0]), [0, 0, 0]],
-      head: [head, [0, 0, 0], settle(HEAD_CENTER)],
-      earL: [ears[0], EAR_ROOT(-1), settle(HEAD_CENTER)],
-      earR: [ears[1], EAR_ROOT(1), settle(HEAD_CENTER)],
-    };
-    for (const name of Object.keys(placement) as PartName[]) addPart(placement[name][0], dog[name], placement[name][1], placement[name][2], name === "head" ? "head" : name === "body" ? "legs" : null);
+    /** The scene's own pieces (eyes, nose, the air around it), made here from their dots. */
+    function addPart(group: Object3D, part: PartData, origin: Vec3, toModel: Vec3, kind: "head" | "legs" | null = null) {
+      addArrays(group, partArrays(part, origin, toModel, kind, random));
+    }
+    const groups: Record<PartName, Object3D> = { body: torso, tail, head, earL: ears[0], earR: ears[1] };
+    for (const name of PART_ORDER) addArrays(groups[name], dog.parts[name], volumeMaterial);
 
     // --- Eyes and nose ----------------------------------------------------------------------
 
@@ -461,7 +380,7 @@ const scene: SceneModule = {
     };
     const glow = (point: boolean) =>
       new ShaderMaterial({
-        uniforms: { uScale: shared.uScale, uSeam: shared.uSeam, uWindow: shared.uWindow, uView: shared.uView, uDensity: shared.uDensity, uClock: shared.uClock, uPower: shared.uPower },
+        uniforms: { uScale: shared.uScale, uSeam: shared.uSeam, uWindow: shared.uWindow, uView: shared.uView, uDensity: shared.uDensity, uClock: shared.uClock, uPower: shared.uPower, uScreen: shared.uScreen },
         vertexShader: point ? MOUTH_POINT_VERTEX : MOUTH_LINE_VERTEX,
         fragmentShader: point ? POINT_FRAGMENT : LINE_FRAGMENT,
         defines,
@@ -611,6 +530,7 @@ const scene: SceneModule = {
      *   aside    the home position's offset right of centre, as a fraction of the stage width.
      *   intro    read once at creation, above.
      *   palette  read once at creation: 0 night (default), 1 ink on paper, 2 duo.
+     *   skin     read once at creation: 0 the dog as it is (default); 1 hologram (looks.ts).
      *   seam     ink only: the drawn-to-built seam, a fraction of the stage width; right of it built.
      *   placeX, placeY, placeH, placeKey   placement in CSS px (below); replaces x and aside.
      *   winX, winY, winW, winH             duo: the colour window, CSS px.
@@ -1283,6 +1203,7 @@ const scene: SceneModule = {
     function placeWindow() {
       const { width, height, dpr } = ctx.size;
       shared.uView.value.set(width * dpr, height * dpr, WINDOW_EDGE * dpr);
+      shared.uScreen.value.set(width * dpr, height * dpr, dpr);
       const w = ctx.input("winW", Number.NaN);
       const h = ctx.input("winH", Number.NaN);
       if (Number.isNaN(w) || Number.isNaN(h)) {

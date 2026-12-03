@@ -1,5 +1,5 @@
 /*
- * Variation F, "Open" (OpenHero.tsx): DuoHero without its box, on CrossingHero's orbits.
+ * Variation F, "Open" (OpenHero.tsx): DuoHero without its box, on dotted orbits.
  */
 
 .wrap {
@@ -18,6 +18,19 @@
 
 .wrap [data-duo-frame] > [data-at] {
   display: none;
+}
+
+/*
+ * The energy wire into Services. In the box it started under the frame; with no frame that left it
+ * starting in empty space, well below the dog. It leaves from the dog's ground line instead (the
+ * middle of the line, at the foot of its ticks: duo.module.css .windowGround), as the main hero's
+ * leaves the foot of its pyramid. Phones keep it under the actions, as the main hero does.
+ */
+@media (min-width: 64rem) {
+  .wrap [data-energy-origin] {
+    align-self: start;
+    margin: calc(var(--win-h) * 0.84 + 0.25rem) 0 0;
+  }
 }
 
 /* --- The orbits ------------------------------------------------------------------------------ */

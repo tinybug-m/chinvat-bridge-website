@@ -54,7 +54,7 @@ test.describe("routes", () => {
   }
 
   // Design-review pages run under `next dev` only (owner, 21 Nov 2026).
-  for (const path of ["/bridge-studies", "/hero-studies/crossing", "/hero-studies/monument", "/hero-studies/portal"]) {
+  for (const path of ["/bridge-studies", "/windy-pup-capture"]) {
     test(`${path} is not served in production`, async ({ request }) => {
       expect((await request.get(path)).status()).toBe(404);
     });
@@ -110,7 +110,9 @@ test.describe("routes", () => {
     expect(lastmodOf("/insights/why-your-website-isnt-bringing-you-customers")).toBe("2026-11-19");
     // Published 20 Nov 2026: the index takes the newest article's date.
     expect(lastmodOf("/insights/replace-spreadsheets-with-custom-software")).toBe("2026-11-20");
-    expect(lastmodOf("/insights")).toBe("2026-11-20");
+    // The index takes its newest article's date, whichever article that is by now.
+    const articleDates = entries.filter((entry) => /\/insights\/[^/]+$/.test(entry.loc)).map((entry) => entry.lastmod ?? "");
+    expect(lastmodOf("/insights")).toBe(articleDates.sort().at(-1));
   });
 
   // Drafts live in the editorial backend, unpublished; the website must never expose them.

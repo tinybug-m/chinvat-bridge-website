@@ -111,7 +111,23 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
             </p>
             {/* Only without WebGL: the dog as a still (with WebGL it walks in from outside). */}
             {/* eslint-disable-next-line @next/next/no-img-element -- a still sized by CSS; Next's image would add nothing here */}
-            {stage === "fallback" ? <img className={styles.windowPoster} src="/windy-pop/duo/window.webp" alt="" decoding="async" /> : null}
+            {stage === "fallback" ? <img className={styles.windowPoster} src="/windy-pop/duo/stand-colour.webp" alt="" decoding="async" /> : null}
+            {/*
+             * Until the 3D dog is drawn: the dog drawn in ink where it will stand, crossed once by the seam into
+             * colour; the live dog then takes its place. Without 3D it is where the pup loader's drawing flies to
+             * (loader-runtime.ts).
+             */}
+            <span className={styles.drawn} aria-hidden="true" data-pup-target="">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a still sized by CSS, needed before hydration */}
+              <img className={styles.drawnStill} src="/windy-pop/duo/stand-ink.webp" alt="" fetchPriority="high" decoding="async" />
+              <span className={styles.drawnClip}>
+                <span className={styles.drawnInner}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+                  <img className={styles.drawnStill} src="/windy-pop/duo/stand-colour.webp" alt="" decoding="async" />
+                </span>
+                <span className={styles.drawnSeam} />
+              </span>
+            </span>
             <p className="sr-only">Windy Pup, Chinvat Bridge’s AI assistant: a small dog drawn in fine coloured lines and points.</p>
             <Bubble
               ref={bubble}

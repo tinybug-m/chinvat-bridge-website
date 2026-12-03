@@ -26,10 +26,16 @@ export interface ShellChrome {
   footer: SiteSettings["footer"];
 }
 
+/** Section keys navigation:main may still list whose homepage section is gone. */
+const REMOVED_SECTIONS = new Set<string>(["about"]);
+
 export function shellChrome(navigation: Navigation, settings: SiteSettings): ShellChrome {
   const link = ({ label, href }: { label: string; href: string }): SiteLink => ({ label, href });
   return {
-    sections: navigation.sections.map((s) => ({ label: s.label, href: s.href, section: s.key })),
+    // The homepage no longer has an About section (removed 27 Nov 2026); a published link to it would go nowhere.
+    sections: navigation.sections
+      .filter((s) => !REMOVED_SECTIONS.has(s.key))
+      .map((s) => ({ label: s.label, href: s.href, section: s.key })),
     pricing: link(navigation.pricing),
     login: link(navigation.login),
     contact: link(navigation.contact),

@@ -129,15 +129,31 @@ function proximity(cell: number) {
 
 // --- Meshing (surface nets) ---------------------------------------------------------------------
 
-function surfaceNets(sdf: Sdf, min: Vec3, max: Vec3, h: number) {
+/** `band: false` evaluates every grid point (the unit test checks the narrow band changes nothing). */
+export function surfaceNets(sdf: Sdf, min: Vec3, max: Vec3, h: number, band = true) {
   const nx = Math.ceil((max[0] - min[0]) / h) + 1;
   const ny = Math.ceil((max[1] - min[1]) / h) + 1;
   const nz = Math.ceil((max[2] - min[2]) / h) + 1;
   const values = new Float32Array(nx * ny * nz);
   const at = (x: number, y: number, z: number) => x + nx * (y + ny * z);
-  for (let z = 0; z < nz; z += 1)
-    for (let y = 0; y < ny; y += 1)
-      for (let x = 0; x < nx; x += 1) values[at(x, y, z)] = sdf([min[0] + x * h, min[1] + y * h, min[2] + z * h]);
+  // Narrow band: the grid is taken in blocks of B³ points. A block whose centre is far from the
+  // surface (twice what a distance bound needs: the reach of the block plus two cells) cannot hold
+  // a cell the surface crosses, so its points only need their sign, and take the centre's value.
+  // The mesh is unchanged (tests/unit/windy-pop-build.test.mjs compares it with a full evaluation).
+  const B = 4;
+  const far = 2 * Math.sqrt(3) * h * ((B - 1) / 2 + 2);
+  for (let bz = 0; bz < nz; bz += B)
+    for (let by = 0; by < ny; by += B)
+      for (let bx = 0; bx < nx; bx += B) {
+        const ex = Math.min(bx + B, nx);
+        const ey = Math.min(by + B, ny);
+        const ez = Math.min(bz + B, nz);
+        const centre = sdf([min[0] + ((bx + ex - 1) / 2) * h, min[1] + ((by + ey - 1) / 2) * h, min[2] + ((bz + ez - 1) / 2) * h]);
+        const fill = band && Math.abs(centre) > far;
+        for (let z = bz; z < ez; z += 1)
+          for (let y = by; y < ey; y += 1)
+            for (let x = bx; x < ex; x += 1) values[at(x, y, z)] = fill ? centre : sdf([min[0] + x * h, min[1] + y * h, min[2] + z * h]);
+      }
 
   const positions: number[] = [];
   const normals: number[] = [];
@@ -147,10 +163,16 @@ function surfaceNets(sdf: Sdf, min: Vec3, max: Vec3, h: number) {
   const edges: [number, number][] = [];
   for (let a = 0; a < 8; a += 1) for (const bit of [1, 2, 4]) if (!(a & bit)) edges.push([a, a | bit]);
 
+  const v = new Float32Array(8);
   for (let z = 0; z < nz - 1; z += 1)
     for (let y = 0; y < ny - 1; y += 1)
       for (let x = 0; x < nx - 1; x += 1) {
-        const v = corners.map(([dx, dy, dz]) => values[at(x + dx, y + dy, z + dz)]);
+        let inside = 0;
+        for (let i = 0; i < 8; i += 1) {
+          v[i] = values[at(x + (i & 1), y + ((i >> 1) & 1), z + ((i >> 2) & 1))];
+          if (v[i] < 0) inside += 1;
+        }
+        if (inside === 0 || inside === 8) continue; // no edge of this cell crosses the surface
         const sum: Vec3 = [0, 0, 0];
         let crossings = 0;
         for (const [a, b] of edges) {
@@ -178,12 +200,13 @@ function surfaceNets(sdf: Sdf, min: Vec3, max: Vec3, h: number) {
       for (let x = 0; x < nx; x += 1)
         for (let axis = 0; axis < 3; axis += 1) {
           const c = [x, y, z];
-          const u = (axis + 1) % 3;
-          const w = (axis + 2) % 3;
-          if (c[axis] >= dims[axis] - 1 || c[u] === 0 || c[w] === 0 || c[u] >= dims[u] - 1 || c[w] >= dims[w] - 1) continue;
+          if (c[axis] >= dims[axis] - 1) continue;
           const a = values[at(x, y, z)];
           const b = values[at(x + unit[axis][0], y + unit[axis][1], z + unit[axis][2])];
           if (a < 0 === b < 0) continue;
+          const u = (axis + 1) % 3;
+          const w = (axis + 2) % 3;
+          if (c[u] === 0 || c[w] === 0 || c[u] >= dims[u] - 1 || c[w] >= dims[w] - 1) continue;
           const quad = [
             [0, 0],
             [1, 0],
@@ -343,12 +366,30 @@ export function buildDog(density = 1): DogData {
         part.points.push(node);
       }
       const joined = new Set<string>();
+      // Neighbours come from a grid of cells as wide as the longest reach, so each node looks only at
+      // the 27 cells around it. Ties sort by index, as the stable sort over every node did.
+      const reachOf = nodes.map((node) => spacing(node.p) * net.scale * spread * net.reach);
+      const cell = Math.max(1e-6, ...reachOf);
+      const cellOf = (p: Vec3) => [Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell)];
+      const grid = new Map<string, number[]>();
+      nodes.forEach((node, j) => {
+        const key = cellOf(node.p).join(",");
+        const list = grid.get(key);
+        if (list) list.push(j);
+        else grid.set(key, [j]);
+      });
       nodes.forEach((node, i) => {
-        const gap = spacing(node.p) * net.scale * spread;
-        nodes
-          .map((other, j) => ({ j, d: length(sub(other.p, node.p)) }))
-          .filter(({ j, d }) => j !== i && d < gap * net.reach && dot(normals[i], normals[j]) > 0.25)
-          .sort((a, b) => a.d - b.d)
+        const [cx, cy, cz] = cellOf(node.p);
+        const near: { j: number; d: number }[] = [];
+        for (let x = cx - 1; x <= cx + 1; x += 1)
+          for (let y = cy - 1; y <= cy + 1; y += 1)
+            for (let z = cz - 1; z <= cz + 1; z += 1)
+              for (const j of grid.get(`${x},${y},${z}`) ?? []) {
+                const d = length(sub(nodes[j].p, node.p));
+                if (j !== i && d < reachOf[i] && dot(normals[i], normals[j]) > 0.25) near.push({ j, d });
+              }
+        near
+          .sort((a, b) => a.d - b.d || a.j - b.j)
           .slice(0, net.links)
           .forEach(({ j }) => {
             const key = i < j ? `${i}:${j}` : `${j}:${i}`;

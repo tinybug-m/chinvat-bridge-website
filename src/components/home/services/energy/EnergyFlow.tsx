@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { SWEEP_FROM, sweepSpan } from "../../bridge/sweep";
 import { aimPlate } from "../current";
-import { headAt, pointAt, routeWire, type Box, type Port, type Stop, type Wire } from "./route";
+import { headAt, pointAt, type Box, type Port, type Stop, type Wire } from "./route";
+import { routeOffThread, type RouteArgs } from "./route-client";
 import { artworkInk, loadInk } from "./ink";
 import type { InkData } from "./ink-core";
+import { holdLoader } from "@/components/site/loader/ready";
 import "./energy.css";
 
 /**
@@ -97,8 +99,19 @@ const tight = (el: Element) => {
 /** Text the wire keeps clear of, in every section it runs through. */
 const TEXT = ":is(h1, h2, h3, p, a, button, [data-energy-text]):not(svg *)";
 
-/** Measure the hero's origin, the text and every stop on the page, and route the wire through them. */
-function measure(section: HTMLElement, inkData: InkData | null): Layout | null {
+/** What the page gives the router, measured in one go (the routing itself runs in a worker: route-client.ts). */
+interface Measured {
+  top: number;
+  width: number;
+  targets: HTMLElement[];
+  ports: EnergyPorts[];
+  args: RouteArgs;
+  /** performance.now() at the start, after measuring, after the artwork. */
+  marks: [number, number, number];
+}
+
+/** Measure the hero's origin, the text and every stop on the page: everything the router needs. */
+function measure(section: HTMLElement, inkData: InkData | null): Measured | null {
   const t0 = performance.now();
   const nodes = [...document.querySelectorAll<HTMLElement | SVGSVGElement>("[data-energy-ports]")];
   const targets = nodes.map((node) => (node instanceof SVGSVGElement ? node.closest<HTMLElement>(".svc-fig") : node));
@@ -209,21 +222,27 @@ function measure(section: HTMLElement, inkData: InkData | null): Layout | null {
   const t1 = performance.now();
   const art = artworkInk(nodes as (HTMLElement | SVGSVGElement)[], toLayer, inkData);
   const t2 = performance.now();
-  const wire = routeWire(origin, stops, text, sr.width, lane, (PORT_MAX - LINE) * vh, (1 - LINE) * vh, margin, art, edges, groups);
-  const t3 = performance.now();
-  // User Timing entries (visible in the performance panel): what the page measures, the artwork, the router.
-  performance.measure("energy:measure", { start: t0, end: t1 });
-  performance.measure("energy:ink", { start: t1, end: t2 });
-  performance.measure("energy:route", { start: t2, end: t3 });
-  const height = Math.max(...wire.segments.flatMap((s) => s.points.map((p) => p.y))) + 32;
   return {
     top,
     width: sr.width,
-    height,
-    wire,
     targets: targets as HTMLElement[],
     ports: all,
+    args: [origin, stops, text, sr.width, lane, (PORT_MAX - LINE) * vh, (1 - LINE) * vh, margin, art, edges, groups],
+    marks: [t0, t1, t2],
   };
+}
+
+/** The measured page and its routed wire, as the layer draws them. */
+function complete(measured: Measured, wire: Wire): Layout {
+  const [t0, t1, t2] = measured.marks;
+  // User Timing entries (visible in the performance panel): what the page measures, the artwork, and
+  // the router (off the main thread, so this one is its wall time, round trip included).
+  performance.measure("energy:measure", { start: t0, end: t1 });
+  performance.measure("energy:ink", { start: t1, end: t2 });
+  performance.measure("energy:route", { start: t2, end: performance.now() });
+  const height = Math.max(...wire.segments.flatMap((s) => s.points.map((p) => p.y))) + 32;
+  const { top, width, targets, ports } = measured;
+  return { top, width, height, wire, targets, ports };
 }
 
 /**
@@ -263,6 +282,9 @@ export function EnergyFlow() {
     let inkData: InkData | null = null;
     let live = true;
     let ready = false;
+    let routed = 0;
+    // The page loader waits for the first route (or its failure), so the wire is there when it goes.
+    const release = holdLoader("wire");
     // Routing the wire is the costliest thing it does, so a burst of changes (the observer's first
     // report, fonts settling, a window being dragged wider) is routed once, when the main thread is
     // free, and never later than RELAYOUT_MAX_MS. The wire only fades in after the hero's intro.
@@ -272,7 +294,22 @@ export function EnergyFlow() {
       clearTimeout(wait);
       if (idle) cancelIdleCallback(idle);
       wait = window.setTimeout(() => {
-        const run = () => (frame = requestAnimationFrame(() => setLayout(measure(section, inkData))));
+        const run = () =>
+          (frame = requestAnimationFrame(() => {
+            const measured = measure(section, inkData);
+            const turn = ++routed;
+            if (!measured) {
+              setLayout(null);
+              release();
+              return;
+            }
+            // Only the latest measurement is drawn: a reply to an older one is dropped.
+            void routeOffThread(measured.args)
+              .then((wire) => {
+                if (live && turn === routed) setLayout(complete(measured, wire));
+              })
+              .finally(release);
+          }));
         if ("requestIdleCallback" in window) idle = requestIdleCallback(run, { timeout: RELAYOUT_MAX_MS });
         else run();
       }, RELAYOUT_SETTLE_MS);
@@ -292,6 +329,7 @@ export function EnergyFlow() {
     document.fonts?.ready.then(relayout);
     return () => {
       live = false;
+      release();
       cancelAnimationFrame(frame);
       clearTimeout(wait);
       if (idle) cancelIdleCallback(idle);

@@ -6,7 +6,7 @@ import { DuoDog } from "../duo/DuoDog";
 import { DuoHome, useDuo } from "../duo/DuoHome";
 
 /*
- * Wraps the whole of /windy-pup: one DuoHome for the hero (OpenHero) and the corner dog, who trots
+ * Wraps the whole homepage: one DuoHome for the hero (OpenHero) and the corner dog, who trots
  * out to the bottom corner on scroll and walks off when the contact section (its own dog, its own
  * DuoHome) arrives.
  */

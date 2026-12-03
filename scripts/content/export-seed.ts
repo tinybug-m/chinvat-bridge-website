@@ -271,7 +271,7 @@ const home = {
       heading: "What we build with.",
       lede: "Modern businesses have more tools than ever. The challenge is knowing which ones actually create value.",
     },
-    // home/about/About.tsx
+    // the About block: no longer rendered (the section was removed 27 Nov 2026), kept for the schema
     {
       type: "about",
       heading: "The right technology connects the pieces.",

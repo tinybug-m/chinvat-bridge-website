@@ -10,7 +10,7 @@ import styles from "./open.module.css";
  * window's data attributes); its ground line stays under the dog's feet. With no box to cross, the
  * dog turns from ink to colour where it enters the page's container, as it does at contact.
  *
- * The orbits are CrossingHero's, in its own chart coordinates (viewBox 0 -34 540 934, centred on
+ * The orbits are the former classic hero's, in its chart coordinates (viewBox 0 -34 540 934, centred on
  * x 320, y 405), placed so that centre sits where it does on the main hero: at the container's
  * left edge, on the line under the headline. Faint over the copy, strongest on the dog's side.
  */
@@ -66,7 +66,7 @@ export function OpenHero({ content }: { content: DuoHeroContent }) {
   );
 }
 
-/* CrossingHero's orbits (copied: they are not exported there). */
+/* The orbits (from the former classic hero's chart). */
 const CX = 320;
 const WAIST_Y = 405;
 const ORBITS = [430, 560, 700, 850, 1010, 1180, 1360, 1550];

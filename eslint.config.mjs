@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     // Not part of the app: a design prototype and archived docs.
     "prototypes/**",
     "docs/archive/**",
+    // Claude Code's local state, including agent worktrees (whole copies of the repo).
+    ".claude/**",
   ]),
 ]);
 

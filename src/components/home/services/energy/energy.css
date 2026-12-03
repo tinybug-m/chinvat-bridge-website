@@ -71,10 +71,9 @@
   }
 
   /*
-   * The wire takes over from the hero: it appears as the material sweeping
-   * down the tiers (cx-sweep, crossing.css: 1900ms + 150ms a tier) peaks on
-   * the last one, so the energy reads as coming out of its foot. Scrolling
-   * earlier starts it at once (EnergyFlow).
+   * The wire takes over from the hero a beat after its entrance, so the
+   * energy reads as coming out of it. Scrolling earlier starts it at once
+   * (EnergyFlow).
    */
   .energy {
     animation: energy-in 700ms var(--ease-out-quart) 2600ms backwards;

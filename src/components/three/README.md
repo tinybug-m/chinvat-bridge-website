@@ -11,7 +11,6 @@ core/        ThreeStage (React), controller (lifecycle), runtime (renderer + loo
              quality tiers, context budget, motion helpers, dispose, debug probe, switches
 materials/   seam (drawn↔built blend), pencil (ink lines), environment (PMREM studio), palette
 geometry/    mark (extruded brand mark), mark-outline (2D rings, pure data), shadow (baked)
-scenes/seam/ the hero exhibit (index.ts) + config.ts (frame, anchors; pure data, server-safe)
 ```
 
 ## Using a stage
@@ -29,7 +28,7 @@ const load = () => import("@/components/three/scenes/my-scene"); // module-level
 - The root carries `data-stage="<id>"` and `data-stage-state`:
   `idle → loading → live`, `suspended`/`resuming` (context released or being
   re-created), `fallback` (no WebGL 2, reduced motion, error). Style children
-  per state with `group-data-[stage-state=live]/stage:…` (see `home/hero/HeroObject.tsx`).
+  per state with `group-data-[stage-state=live]/stage:…`.
 - The canvas is appended into an `aria-hidden` layer above the children and
   fades in (400 ms) when live. Size the root (aspect-ratio) so nothing shifts.
 - `handleRef` → `StageHandle`: `set(key, value)` feeds scene inputs (kept until

@@ -4,8 +4,8 @@ The dog hero and chat assistant.
 
 ## Where it shows
 
-- `/`: the classic hero. The dog appears at the contact section only (`variants/contact/HomeContact.tsx`).
-- `/windy-pup`: the same homepage with the dog hero and the corner dog. Reached only by its address; `noindex`.
+- `/`: the homepage. The dog is the hero (`variants/open/OpenHero.tsx`), trots out to the bottom corner as the
+  page scrolls, and sits in the contact section (`variants/contact/HomeContact.tsx`). `/windy-pup` redirects here.
 
 The chat is offered only where `isChatAvailable()` says the API will answer: in development, or in production
 with `WINDY_POP_LAB_ENABLED=1` and a model key. Otherwise the pages show the dog and the plain enquiry form.
@@ -14,11 +14,20 @@ with `WINDY_POP_LAB_ENABLED=1` and a model key. Otherwise the pages show the dog
 
 | Part | Where |
 |---|---|
-| Dog (3D) | `src/components/windy-pop/{WindyPopStage.tsx,scene,shaders,pose,anatomy,build}` |
+| Dog (3D) | `src/components/windy-pop/{WindyPopStage.tsx,scene,shaders,pose,anatomy,build}`; geometry built once per page in a worker: `parts.ts`, `dog.worker.ts`, `dog-data.ts` |
 | Page behaviour | `src/components/windy-pop/variants/{duo,open,contact}/` |
 | Chat | `variants/minimal-chat/`, `useWindyChat.ts`, `Handoff.tsx`, `Markdown.tsx` |
 | Chat server | `src/app/api/windy-pop/chat/route.ts`, `src/lib/windy-pop/` |
-| No-WebGL stills | `public/windy-pop/duo/*.webp` (recapture after changing the dog's look) |
+| Looks | `looks.ts`: the hologram (the homepage's default) and the original, via `<WindyPopSkin>` or the stage's `skin` prop. `LookToggle.tsx`: the small button at the bottom left that swaps them |
+| Stills | `public/windy-pop/duo/stand-{ink,colour}.webp`: the hero dog in place, drawn and built (the intro, the pup loader, the no-WebGL hero). `node scripts/windy-pop/capture-stills.mjs` with a dev server running (dev-only page `/windy-pup-capture`); recapture after changing the dog's look (`--look` for another than the default). `ink.webp` is the corner dog's no-WebGL still |
+
+## How the page opens
+
+Every full load opens with the site loader (`components/site/loader/`): Windy Pup drawn in ink, crossed by the
+seam into colour. On the homepage (`<html data-intro="pup">`, set by `loader-runtime.ts`) the hero dog, once
+drawn, stands exactly on the loader's drawing (its layer lifted over the paper, `DuoDog`), the drawing gives way
+to it, and as the loader goes the paper fades and the dog trots into the hero. Without 3D the drawing flies to
+the hero instead. Until the live dog is drawn the hero shows the same drawing in place (`DuoHero`, `.drawn`).
 
 ## Run it
 

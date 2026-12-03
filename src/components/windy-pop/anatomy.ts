@@ -41,9 +41,13 @@ function ellipsoid(p: Vec3, c: Vec3, r: Vec3): number {
 
 /** A capsule whose radius tapers from `ra` at `a` to `rb` at `b`. */
 function taper(p: Vec3, a: Vec3, b: Vec3, ra: number, rb: number): number {
-  const ab = sub(b, a);
-  const t = Math.min(1, Math.max(0, dot(sub(p, a), ab) / dot(ab, ab)));
-  return length(sub(p, add(a, mul(ab, t)))) - (ra + (rb - ra) * t);
+  // Written out (the same arithmetic as sub/dot/add/mul, in the same order): the body is meshed from
+  // hundreds of thousands of these, and the small arrays were most of their cost.
+  const ab0 = b[0] - a[0];
+  const ab1 = b[1] - a[1];
+  const ab2 = b[2] - a[2];
+  const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * ab0 + (p[1] - a[1]) * ab1 + (p[2] - a[2]) * ab2) / (ab0 * ab0 + ab1 * ab1 + ab2 * ab2)));
+  return Math.hypot(p[0] - (a[0] + ab0 * t), p[1] - (a[1] + ab1 * t), p[2] - (a[2] + ab2 * t)) - (ra + (rb - ra) * t);
 }
 
 function smin(a: number, b: number, k: number): number {
