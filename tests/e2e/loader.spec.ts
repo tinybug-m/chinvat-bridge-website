@@ -27,7 +27,7 @@ test.describe("loader", () => {
     test.use({ reducedMotion: "reduce" });
     test("nothing in it moves", ONCE, async ({ page }) => {
       await page.goto("/pricing?loader");
-      const tier = page.locator(".site-loader-pup-clip");
+      const tier = page.locator('.site-loader-mark [data-part="right"]');
       await expect(page.locator("[data-loader]")).toBeVisible();
       expect(await tier.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
       await expect(page.locator("[data-loader]")).toBeHidden({ timeout: 12_000 });
@@ -47,10 +47,11 @@ test.describe("loader", () => {
       await expect(page.locator("[data-pup-target] img").first()).toBeVisible();
     });
 
-    test("other pages show it too, with no hero dog to hand over to", ONCE, async ({ page }) => {
+    test("other pages show the bridge mark instead", ONCE, async ({ page }) => {
       await page.goto("/pricing?loader");
       await expect(page.locator("html")).not.toHaveAttribute("data-intro");
-      await expect(page.locator(".site-loader-pup")).toBeVisible();
+      await expect(page.locator(".site-loader-mark")).toBeVisible();
+      await expect(page.locator(".site-loader-pup-dog")).toBeHidden();
       await expect(page.locator("[data-loader]")).toBeHidden({ timeout: 12_000 });
     });
 

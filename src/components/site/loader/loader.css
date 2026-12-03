@@ -138,6 +138,16 @@ html[data-pup-live] .site-loader-pup-drawing {
   transform: translateX(75%);
 }
 
+/* Other pages: the bridge mark in place of the dog. */
+.site-loader-mark {
+  width: min(7rem, 30vw);
+}
+
+html:not([data-intro="pup"]) .site-loader-pup-dog,
+html[data-intro="pup"] .site-loader-mark {
+  display: none;
+}
+
 html[data-loading="quick"] .site-loader {
   opacity: 0;
   transition: opacity 220ms linear;
@@ -176,6 +186,18 @@ html[data-loading="quick"] .site-loader {
 
   .site-loader-pup-seam {
     animation: site-loader-seam 3.2s linear infinite;
+  }
+
+  .site-loader-mark [data-part="right"] {
+    animation: site-loader-mark 1.8s ease-in-out infinite;
+  }
+
+  html[data-loading="out"] .site-loader-mark {
+    opacity: 0;
+    transform: scale(0.96);
+    transition:
+      opacity 360ms var(--ease-out-quart),
+      transform 360ms var(--ease-out-quart);
   }
 
   .site-loader-bar span {
@@ -284,6 +306,12 @@ html[data-loading="quick"] .site-loader {
   62%,
   100% {
     opacity: 0;
+  }
+}
+
+@keyframes site-loader-mark {
+  50% {
+    opacity: 0.35;
   }
 }
 

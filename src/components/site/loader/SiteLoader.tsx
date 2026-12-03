@@ -1,3 +1,4 @@
+import { Mark } from "@/components/brand/Mark";
 import "./loader.css";
 
 /*
@@ -8,7 +9,8 @@ import "./loader.css";
  * stills are the hero dog's own (scripts/windy-pop/capture-stills.mjs), framed as the hero frames it.
  * On the homepage the moment the 3D dog is drawn it stands exactly on the drawing, lifted over the paper
  * (DuoDog), and the drawing gives way to it; as the loader goes, the paper fades and the dog trots to its
- * place in the hero. Without 3D the drawing itself flies there; on other pages it fades with the paper.
+ * place in the hero. Without 3D the drawing itself flies there. Other pages show the bridge mark instead
+ * (flat, no image to fetch), its colour half breathing.
  *
  * It plays while the page is busiest, so everything that moves is an HTML layer animated only by
  * transform and opacity, which the compositor runs off the main thread.
@@ -22,6 +24,7 @@ export function SiteLoader() {
     <div className="site-loader" data-loader="" aria-hidden="true">
       <span className="site-loader-paper" />
       <div className="site-loader-pup">
+        <Mark variant="duo" className="site-loader-mark" />
         <div className="site-loader-pup-dog" data-pup-from="">
           <span className="site-loader-pup-ground" />
           <span className="site-loader-pup-drawing">
