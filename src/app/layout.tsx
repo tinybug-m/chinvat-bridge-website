@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { REVEAL_RUNTIME } from "@/components/motion/reveal-runtime";
 import { JourneyRecorder } from "@/components/site/JourneyRecorder";
+import { SiteLoader } from "@/components/site/loader/SiteLoader";
+import { LOADER_RUNTIME } from "@/components/site/loader/loader-runtime";
+import { LoaderGate } from "@/components/site/loader/LoaderGate";
 import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
 import { SITE_URL } from "@/lib/constants";
@@ -90,8 +93,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: REVEAL_RUNTIME }} />
+        {/* Before first paint: whether this page view opens with the loader (SiteLoader). */}
+        <script dangerouslySetInnerHTML={{ __html: LOADER_RUNTIME }} />
       </head>
       <body className="flex min-h-full flex-col bg-paper font-body text-ink selection:bg-cobalt-700 selection:text-paper">
+        <SiteLoader />
         {/* The shell's copy for Client Components (the error boundary); server pages read it directly. */}
         <ShellChromeProvider chrome={shellChrome(navigation, settings)}>{children}</ShellChromeProvider>
         {/* Every route, whatever its shell, so "page before contact" is always the real one. */}
@@ -101,6 +107,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           // Escaped so no string in the data can close the script element.
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd(settings)).replace(/</g, "\\u003c") }}
         />
+        {/* Last, so it reports the page hydrated after every other component has held the loader. */}
+        <LoaderGate />
       </body>
     </html>
   );

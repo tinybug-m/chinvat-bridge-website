@@ -1,0 +1,305 @@
+/*
+ * The page loader (SiteLoader.tsx, loader-runtime.ts). Hidden unless <html data-loading>; "out" plays
+ * the exit (OUT_MS in the runtime), "quick" (ready before the drawing even appeared) just lifts the paper.
+ * Then the attribute goes.
+ *
+ * Windy Pup drawn in ink, crossed by the seam into colour, the colour fading back, every 3.2 s. Its frame
+ * is the hero's (1.8 by 1.3 of the dog's height, the feet 1.2 down), so on the homepage the live dog can
+ * stand exactly on it (DuoDog, data-pup-live) and the drawing can fly to the hero (--handover).
+ *
+ * Only transform and opacity are animated, on HTML layers, so the compositor keeps it smooth while the
+ * main thread is busy loading the page.
+ */
+
+.site-loader {
+  display: none;
+}
+
+html[data-loading] .site-loader {
+  position: fixed;
+  inset: 0;
+  /* Over everything, the header included. */
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+}
+
+html[data-loading="out"] .site-loader,
+html[data-loading="quick"] .site-loader {
+  pointer-events: none;
+}
+
+.site-loader-paper {
+  position: absolute;
+  inset: 0;
+  background: var(--color-paper);
+}
+
+.site-loader-pup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.site-loader-pup-dog {
+  position: relative;
+  width: min(26rem, 84vw);
+  aspect-ratio: 1.8 / 1.3;
+  transform-origin: 50% 50%;
+}
+
+.site-loader-pup-drawing,
+.site-loader-pup-dog img,
+.site-loader-pup-built,
+.site-loader-pup-clip,
+.site-loader-pup-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.site-loader-pup-clip {
+  overflow: hidden;
+}
+
+/* Breathes from its feet; fades as the live dog takes its place on it. */
+.site-loader-pup-drawing {
+  transform-origin: 50% 92.3%;
+  transition: opacity 420ms var(--ease-out-quart);
+}
+
+html[data-pup-live] .site-loader-pup-drawing {
+  opacity: 0;
+}
+
+/* Static until motion is allowed: the dog in ink. */
+.site-loader-pup-built,
+.site-loader-pup-seam,
+.site-loader-pup-whole {
+  opacity: 0;
+}
+
+/* The seam: an ink hairline at the edge of the colour, a saffron light running on it. */
+.site-loader-pup-seam {
+  position: absolute;
+  top: 4%;
+  bottom: 4%;
+  right: 0;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--color-ink) 18%, var(--color-saffron-500) 50%, var(--color-ink) 82%, transparent);
+}
+
+/* The ground it stands on, as in the hero: a hairline with a fine scale under it. */
+.site-loader-pup-ground {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 92.3%;
+  height: 0.45rem;
+  border-top: 1px solid color-mix(in oklab, var(--color-ink) 45%, transparent);
+  background: repeating-linear-gradient(90deg, color-mix(in oklab, var(--color-ink) 35%, transparent) 0 1px, transparent 1px 0.625rem) top / 100% 0.25rem no-repeat;
+}
+
+.site-loader-pup-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.site-loader-name {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--color-ink);
+}
+
+/* A hairline under the name; a short saffron run travels along it. */
+.site-loader-bar {
+  position: relative;
+  display: block;
+  width: 7.5rem;
+  height: 1px;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  background: var(--color-line);
+}
+
+.site-loader-bar span {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--color-saffron-500);
+  transform: translateX(75%);
+}
+
+html[data-loading="quick"] .site-loader {
+  opacity: 0;
+  transition: opacity 220ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-loading="out"] .site-loader {
+    opacity: 0;
+    transition: opacity 300ms linear;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Held back a moment: a fast load never sees it. */
+  .site-loader-pup {
+    animation: site-loader-in 480ms var(--ease-out-quart) 260ms both;
+  }
+
+  .site-loader-pup-drawing {
+    animation: site-loader-breathe 3.2s ease-in-out infinite;
+  }
+
+  .site-loader-pup-built {
+    animation: site-loader-built 3.2s linear infinite;
+  }
+
+  .site-loader-pup-clip {
+    animation: site-loader-clip 3.2s var(--ease-drawn) infinite;
+    will-change: transform;
+  }
+
+  .site-loader-pup-inner {
+    animation: site-loader-inner 3.2s var(--ease-drawn) infinite;
+    will-change: transform;
+  }
+
+  .site-loader-pup-seam {
+    animation: site-loader-seam 3.2s linear infinite;
+  }
+
+  .site-loader-bar span {
+    animation: site-loader-run 1.4s var(--ease-in-out-quint) infinite;
+    will-change: transform;
+  }
+
+  /*
+   * The exit. With the live dog standing on it (the homepage) the dog walks off by itself and the paper
+   * only fades. Otherwise the drawing turns wholly to colour and flies to the hero's dog (--handover,
+   * set by the runtime) or, with no hero dog on the page, stays and fades with the paper.
+   */
+  html[data-loading="out"] .site-loader-paper {
+    opacity: 0;
+    transition: opacity 520ms var(--ease-out-quart) 200ms;
+  }
+
+  html[data-loading="out"][data-pup-live] .site-loader-paper {
+    transition: opacity 640ms var(--ease-out-quart) 120ms;
+  }
+
+  html[data-loading="out"] .site-loader-pup {
+    animation: none;
+  }
+
+  html[data-loading="out"] .site-loader-pup-dog {
+    transform: var(--handover, none);
+    opacity: 0;
+    transition:
+      transform 720ms var(--ease-drawn),
+      opacity 240ms linear 680ms;
+  }
+
+  html[data-loading="out"]:not([data-pup-live]) .site-loader-pup-whole {
+    opacity: 1;
+    transition: opacity 220ms linear;
+  }
+
+  html[data-loading="out"] .site-loader-pup-seam {
+    animation: none;
+    opacity: 0;
+  }
+
+  html[data-loading="out"] .site-loader-pup-ground,
+  html[data-loading="out"] .site-loader-pup-caption {
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+}
+
+@keyframes site-loader-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes site-loader-breathe {
+  50% {
+    transform: scale(1.006, 1.016);
+  }
+}
+
+@keyframes site-loader-clip {
+  0%,
+  8% {
+    transform: translateX(-100%);
+  }
+  58%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes site-loader-inner {
+  0%,
+  8% {
+    transform: translateX(100%);
+  }
+  58%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes site-loader-built {
+  0%,
+  76% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes site-loader-seam {
+  0%,
+  6% {
+    opacity: 0;
+  }
+  12%,
+  54% {
+    opacity: 1;
+  }
+  62%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes site-loader-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/*
+ * The page's entrance waits under the paper and plays as it goes, so it is seen rather than spent
+ * behind the loader. Only paused, never hidden: the headline is painted from the first frame.
+ */
+html[data-loading]:not([data-loading="out"], [data-loading="quick"]) .intro-rise {
+  animation-play-state: paused;
+}
