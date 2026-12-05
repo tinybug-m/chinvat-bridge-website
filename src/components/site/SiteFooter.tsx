@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Lockup } from "@/components/brand/Lockup";
 import { Container } from "@/components/system/Container";
+import { COMPANY_LINKEDIN_URL } from "@/lib/constants";
 import { prefetchFor, type ShellChrome, type SiteLink } from "./nav";
 
 /*
@@ -33,6 +34,14 @@ export function SiteFooter({ chrome }: { chrome: ShellChrome }) {
             className="mt-6 inline-flex min-h-11 items-center text-small text-ink underline decoration-line-strong underline-offset-4 transition-[color,text-decoration-color] duration-200 ease-out-quart hover:decoration-ink motion-reduce:transition-none"
           >
             {CONTACT_EMAIL}
+          </a>
+          <a
+            href={COMPANY_LINKEDIN_URL}
+            rel="me noopener"
+            target="_blank"
+            className="mt-1 flex min-h-11 w-fit items-center text-small text-ink-soft transition-colors duration-200 ease-out-quart hover:text-ink motion-reduce:transition-none"
+          >
+            LinkedIn<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
 
