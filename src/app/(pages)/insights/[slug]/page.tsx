@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ArticleBody } from "@/components/insights/ArticleBody";
 import { ArticleEnd } from "@/components/insights/ArticleEnd";
+import { InsightCover } from "@/components/insights/InsightCover";
 import { ArrowIcon } from "@/components/system/ArrowIcon";
 import { Container } from "@/components/system/Container";
 import { PageHeader } from "@/components/system/PageHeader";
@@ -11,6 +12,7 @@ import { SiteShell } from "@/components/templates/SiteShell";
 import { formatPostDate, getArticle, getPublishedPosts, getPublishedSlugs } from "@/lib/blog";
 import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, SITE_URL, SITE_NAME } from "@/lib/constants";
 import { SHARED_OPEN_GRAPH } from "@/lib/metadata";
+import { COVER_OG_SIZE, COVER_SIZE } from "@/lib/insight-covers";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -38,6 +40,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const url = `${SITE_URL}/insights/${post.meta.slug}`;
   const title = post.meta.seoTitle ?? post.meta.title;
+  const cover = post.meta.cover;
 
   return {
     title,
@@ -51,11 +54,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       type: "article",
       publishedTime: post.meta.date,
       modifiedTime: post.meta.updated ?? post.meta.date,
+      images: [{ url: cover.og, width: COVER_OG_SIZE.width, height: COVER_OG_SIZE.height, alt: cover.alt, type: "image/jpeg" }],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description: post.meta.description,
+      images: [{ url: cover.og, alt: cover.alt }],
     },
   };
 }
@@ -87,7 +92,14 @@ export default async function InsightArticlePage({ params }: PageProps) {
     description: post.meta.description,
     url,
     inLanguage: "en-GB",
-    image: `${SITE_URL}${SHARED_OPEN_GRAPH.images[0].url}`,
+    // 16:9, 4:3 and 1:1, each at least 1200 pixels wide, as Google's Article guidance asks.
+    image: post.meta.cover.structured.map((src, i) => ({
+      "@type": "ImageObject",
+      url: `${SITE_URL}${src}`,
+      width: i === 0 ? COVER_SIZE.width : i === 1 ? 1600 : 1200,
+      height: i === 0 ? COVER_SIZE.height : 1200,
+      ...(i === 0 ? { caption: post.meta.cover.alt } : {}),
+    })),
     datePublished: post.meta.date,
     dateModified: post.meta.updated ?? post.meta.date,
     author: { "@type": "Person", name: author, ...(authorUrl ? { url: authorUrl, sameAs: [authorUrl] } : {}), worksFor: { "@id": `${SITE_URL}/#organization` } },
@@ -114,7 +126,14 @@ export default async function InsightArticlePage({ params }: PageProps) {
           title={post.meta.title}
           titleId="article-title"
           lede={post.meta.description}
+          ruled={false}
         />
+
+        <Container>
+          <figure className="overflow-hidden border border-line bg-paper-raised">
+            <InsightCover cover={post.meta.cover} priority sizes="(min-width: 1440px) 1280px, calc(100vw - 2.5rem)" />
+          </figure>
+        </Container>
 
         <Container className="grid grid-cols-1 gap-y-10 pt-10 pb-section lg:grid-cols-12 lg:gap-x-6 lg:pt-16">
           <aside aria-label="About this article" className="lg:col-span-3">

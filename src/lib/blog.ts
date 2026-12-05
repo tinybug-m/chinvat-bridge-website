@@ -2,6 +2,7 @@ import { cache } from "react";
 import { getPublishedArticle, getPublishedArticles, getArticleRedirect, type ArticleSummary } from "@/lib/content/read";
 import type { ArticleContent } from "@/lib/editorial/content";
 import { pickRelated } from "@/lib/blog-helpers";
+import { coverFor, type Cover } from "@/lib/insight-covers";
 
 /*
  * Articles come from Supabase's public read functions through src/lib/content/read.ts (cached under
@@ -27,6 +28,8 @@ export interface PostMeta {
   readingMinutes: number;
   /** Service pages the article supports, with the reason it is worth reading there. */
   relatedServices: { path: string; reason: string }[];
+  /** The cover image: the article's own drawing, or its category's until one is drawn. */
+  cover: Cover;
 }
 
 export interface Post {
@@ -53,6 +56,7 @@ function toMeta(s: ArticleSummary): PostMeta {
     category: s.category,
     readingMinutes: s.readingMinutes,
     relatedServices: s.relatedServices,
+    cover: coverFor({ slug: s.slug, category: s.category }),
   };
 }
 

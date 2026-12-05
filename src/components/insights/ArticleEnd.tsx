@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
 import { RowLink } from "@/components/system/RowLink";
+import { InsightCover } from "./InsightCover";
 import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/constants";
 import type { Post } from "@/lib/blog";
 
@@ -36,7 +37,12 @@ export function ArticleEnd({
             <ul className="border-b border-line lg:col-span-8 lg:col-start-4">
               {related.map((post) => (
                 <li key={post.meta.slug} className="border-t border-line">
-                  <RowLink href={`/insights/${post.meta.slug}`} title={post.meta.title} meta={post.meta.category} />
+                  <RowLink
+                    href={`/insights/${post.meta.slug}`}
+                    title={post.meta.title}
+                    meta={post.meta.category}
+                    leading={<InsightCover cover={post.meta.cover} decorative sizes="(min-width: 640px) 8.5rem, 6rem" />}
+                  />
                 </li>
               ))}
             </ul>

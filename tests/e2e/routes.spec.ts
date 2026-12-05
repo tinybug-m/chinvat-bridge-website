@@ -119,10 +119,6 @@ test.describe("routes", () => {
   test("draft articles are not served, listed or in the sitemap", async ({ page, request }) => {
     // Remove a slug from this list when its article is published in the editorial backend.
     const drafts = [
-      // Published 20 Nov, back to draft 21 Nov until /pricing defines its content unit.
-      "how-much-does-seo-cost-uk",
-      "how-to-connect-business-systems",
-      "how-to-choose-an-ai-consultant",
       "what-a-technical-seo-audit-should-include",
       "ai-subscriptions-vs-ai-integration",
       "uk-small-business-ai-adoption-2026",

@@ -44,6 +44,10 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
   public API (`src/lib/editorial/`, `src/lib/blog.ts`, rendered by `components/insights/ArticleBody.tsx`); the
   backend sends signed events to `api/editorial/revalidate`. Drafts never reach the site. Operational docs
   live in the private automation repo (`docs/EDITORIAL_BACKEND.md`).
+- **Article covers** (`src/lib/insight-covers.ts`): every article shows a cover on its page, in `/insights`
+  and in related reading, and names it in Open Graph, Article JSON-LD (16:9, 4:3, 1:1) and the sitemap's
+  `<image:image>`. An article without its own drawing uses its category's. To draw one: add the subject
+  to `scripts/insights/covers/subjects.mjs`, its alt text to `ARTICLE_ALT`, then render and commit.
 - **Pricing** comes from the Supabase `plans` table via `getPlans()` in `src/data/pricing.ts`, not from code.
   Wording changes are SQL (example: `seo/remediation-2026-11-21/pricing-wording.sql`).
 - **Subscribe flow**: `/pricing` → `/subscribe/details` → `actions/checkout.ts` (Stripe Checkout) →
@@ -85,6 +89,7 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
 | `home/services/energy/ink.generated.json` | `pnpm energy:ink` with a server running; `pnpm test:unit` fails when stale. Don't read it |
 | `src/app/{icon.svg,favicon.ico,apple-icon.png,opengraph-image.*}`, `public/brand/chinvat-bridge-mark.png` | `node scripts/brand/render-brand-assets.mjs` |
 | `public/bridge/*.png`, `public/bridge-studies/*` | `scripts/poster/bridge*.mjs` |
+| `public/images/insights/*` (article covers) | `node scripts/insights/covers/render.mjs [<slug>…]`; `pnpm test:unit` fails when one is missing |
 
 ## Not production code
 

@@ -36,6 +36,8 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: {
       index: true,
       follow: true,
+      // Lets Google show article covers large in Search and Discover.
+      "max-image-preview": "large",
     },
     /*
      * Search Console and Bing Webmaster Tools ownership, by meta tag. Only needed if a property is

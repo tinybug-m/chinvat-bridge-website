@@ -90,6 +90,11 @@ const nextConfig: NextConfig = {
         source: "/brand/:file*.webp",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
+      {
+        // Article covers keep their file names too (re-rendered in place), so the same daily policy.
+        source: "/images/insights/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
     ];
   },
 };

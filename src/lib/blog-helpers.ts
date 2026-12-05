@@ -24,11 +24,15 @@ export interface SitemapSource {
   kind: "page" | "article";
   path: string;
   lastModified: string | null;
+  /** Site paths of the page's images (an article's cover), listed for image search. */
+  images?: string[];
 }
 
 export interface SitemapItem {
   url: string;
   lastModified?: string;
+  /** Absolute image URLs (Next writes them as <image:image> entries). */
+  images?: string[];
   changeFrequency: "weekly" | "monthly" | "yearly";
   priority: number;
 }
@@ -75,6 +79,7 @@ export function buildSitemap(siteUrl: string, entries: readonly SitemapSource[])
     .map(({ e, r }) => ({
       url: canonicalUrl(siteUrl, e.path),
       ...(e.lastModified ? { lastModified: e.lastModified } : {}),
+      ...(e.images?.length ? { images: e.images.map((src) => canonicalUrl(siteUrl, src)) } : {}),
       changeFrequency: r === 3 ? ("weekly" as const) : r === 6 ? ("yearly" as const) : ("monthly" as const),
       priority: PRIORITY[r],
     }));

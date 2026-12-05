@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/constants";
 import { buildSitemap } from "@/lib/blog-helpers";
-import { getSitemapEntries } from "@/lib/content/read";
+import { getPublishedArticles, getSitemapEntries } from "@/lib/content/read";
+import { coverFor } from "@/lib/insight-covers";
 
 /*
  * Entries come from Supabase's sitemap_entries() (published pages that are not noindex, and published
@@ -12,9 +13,17 @@ import { getSitemapEntries } from "@/lib/content/read";
  * The route itself is dynamic: only the data is cached. As an ISR route handler on Vercel, the
  * rendered sitemap was never purged by revalidateTag("sitemap") or revalidatePath("/sitemap.xml")
  * (pages were), so new articles appeared only after the 24-hour timer, and sometimes not even then.
+ *
+ * Each article lists its cover image (the same file its page, Open Graph tags and structured data
+ * use), so image search finds it from the sitemap as well as the page.
  */
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  return buildSitemap(SITE_URL, await getSitemapEntries());
+  const [entries, articles] = await Promise.all([getSitemapEntries(), getPublishedArticles()]);
+  const covers = new Map(articles.map((a) => [`/insights/${a.slug}`, coverFor(a).src]));
+  return buildSitemap(
+    SITE_URL,
+    entries.map((e) => (e.kind === "article" && covers.has(e.path) ? { ...e, images: [covers.get(e.path) as string] } : e)),
+  );
 }

@@ -4,7 +4,7 @@ import { ONCE } from "./once";
 // The rows below are checked against the live /insights archive (Supabase published_articles(),
 // newest first), so the spec follows the data instead of hard-coded titles.
 const ROWS = [{}, {}, {}] as { slug?: string }[];
-const DRAFT_SLUG = "how-much-does-seo-cost-uk";
+const DRAFT_SLUG = "what-a-technical-seo-audit-should-include";
 
 /** The href of every link matching `selector`, in page order. */
 const articleLinks = (page: Page, selector: string) =>
