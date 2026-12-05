@@ -46,8 +46,10 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
   live in the private automation repo (`docs/EDITORIAL_BACKEND.md`).
 - **Article covers** (`src/lib/insight-covers.ts`): every article shows a cover on its page, in `/insights`
   and in related reading, and names it in Open Graph, Article JSON-LD (16:9, 4:3, 1:1) and the sitemap's
-  `<image:image>`. An article without its own drawing uses its category's. To draw one: add the subject
-  to `scripts/insights/covers/subjects.mjs`, its alt text to `ARTICLE_ALT`, then render and commit.
+  `<image:image>`. Order: a drawing made here (`scripts/insights/covers/subjects.mjs` + `ARTICLE_ALT`,
+  rendered and committed), else the one the SEO automation drew when it submitted the article (served
+  from Supabase by `app/images/insights/c/[file]`, migration `20261206120000_article_cover_rpcs.sql`;
+  see the automation repo's `docs/COVERS.md`), else the category's.
 - **Pricing** comes from the Supabase `plans` table via `getPlans()` in `src/data/pricing.ts`, not from code.
   Wording changes are SQL (example: `seo/remediation-2026-11-21/pricing-wording.sql`).
 - **Subscribe flow**: `/pricing` → `/subscribe/details` → `actions/checkout.ts` (Stripe Checkout) →

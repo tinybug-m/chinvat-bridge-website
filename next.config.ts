@@ -91,8 +91,9 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
       {
-        // Article covers keep their file names too (re-rendered in place), so the same daily policy.
-        source: "/images/insights/:file*",
+        // Article covers drawn here keep their file names (re-rendered in place), so the same daily
+        // policy. One segment only: /images/insights/c/* (server covers) are immutable, set by their route.
+        source: "/images/insights/:file([^/]+)",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
     ];

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/constants";
 import { buildSitemap } from "@/lib/blog-helpers";
-import { getPublishedArticles, getSitemapEntries } from "@/lib/content/read";
+import { getPublishedArticles, getServerCovers, getSitemapEntries } from "@/lib/content/read";
 import { coverFor } from "@/lib/insight-covers";
 
 /*
@@ -20,8 +20,8 @@ import { coverFor } from "@/lib/insight-covers";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [entries, articles] = await Promise.all([getSitemapEntries(), getPublishedArticles()]);
-  const covers = new Map(articles.map((a) => [`/insights/${a.slug}`, coverFor(a).src]));
+  const [entries, articles, server] = await Promise.all([getSitemapEntries(), getPublishedArticles(), getServerCovers()]);
+  const covers = new Map(articles.map((a) => [`/insights/${a.slug}`, coverFor(a, server.get(a.slug)).src]));
   return buildSitemap(
     SITE_URL,
     entries.map((e) => (e.kind === "article" && covers.has(e.path) ? { ...e, images: [covers.get(e.path) as string] } : e)),

@@ -6,7 +6,7 @@ import { parseArticleContent, type ArticleContent } from "@/lib/editorial/conten
 import { createPublicClient } from "@/lib/supabase/public";
 import { draftDocument } from "./draft";
 import { parseDocumentData, type DocumentData, type FixedKey } from "./schema";
-import { ArticleListRows, ArticleRow, DocumentRow, SitemapEntryRows, type ArticleSummaryRow, type SitemapEntry } from "./rpc-shapes";
+import { ArticleCoverRows, ArticleListRows, ArticleRow, CoverFileRow, DocumentRow, SitemapEntryRows, type ArticleSummaryRow, type SitemapEntry } from "./rpc-shapes";
 
 /*
  * The only server-side reads of published content (ARCHITECTURE_DECISIONS D2, D6; CONTRACT).
@@ -34,7 +34,7 @@ export class ContentUnavailableError extends Error {
   }
 }
 
-type RpcName = "published_document" | "published_documents" | "published_articles" | "published_article" | "article_redirect" | "sitemap_entries";
+type RpcName = "published_document" | "published_documents" | "published_articles" | "published_article" | "article_redirect" | "sitemap_entries" | "published_article_covers" | "published_article_cover_file";
 
 async function rpc(name: RpcName, args?: Record<string, unknown>): Promise<unknown> {
   let result;
@@ -247,3 +247,35 @@ export const getSitemapEntries = cache(async (): Promise<SitemapEntry[]> => {
   const raw = await cached(() => rpc("sitemap_entries"), ["sitemap"], [SITEMAP_TAG]);
   return shape("sitemap_entries", SitemapEntryRows, raw);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Covers drawn by the SEO automation (published articles only; see lib/insight-covers.ts)
+
+export interface ServerCover {
+  hash: string;
+  alt: string;
+}
+
+/**
+ * Covers the SEO automation drew, by live slug. Unlike the other reads this one fails soft: a cover
+ * is decoration, so when the read fails (or the cover functions are not installed yet) the site
+ * uses its own and category covers rather than failing the page. Tagged with the article list, so
+ * a publication refreshes it; hourly besides, for a cover finished after an editor published.
+ */
+export const getServerCovers = cache(async (): Promise<Map<string, ServerCover>> => {
+  try {
+    const raw = await unstable_cache(() => rpc("published_article_covers"), ["content", "covers"], { tags: [ARTICLES_TAG], revalidate: 3600 })();
+    return new Map(shape("published_article_covers", ArticleCoverRows, raw).map((c) => [c.slug, { hash: c.hash, alt: c.alt }]));
+  } catch (error) {
+    console.warn(`[covers] server covers unavailable: ${(error as Error).message}`);
+    return new Map();
+  }
+});
+
+/** One file of a published article's server-drawn cover, or null. Not cached here: the route's response is (immutable URLs). */
+export async function getServerCoverFile(hash: string, variant: string): Promise<{ contentType: string; bytes: Buffer } | null> {
+  const raw = await rpc("published_article_cover_file", { p_hash: hash, p_variant: variant });
+  if (raw === null) return null;
+  const row = shape("published_article_cover_file", CoverFileRow, raw);
+  return { contentType: row.contentType, bytes: Buffer.from(row.data, "base64") };
+}

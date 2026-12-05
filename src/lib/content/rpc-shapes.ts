@@ -57,3 +57,14 @@ export const SitemapEntryRows = z.array(
   }),
 );
 export type SitemapEntry = z.infer<typeof SitemapEntryRows>[number];
+
+/** published_article_covers(): covers the SEO automation drew for published articles. */
+export const ArticleCoverRows = z.array(
+  z.object({ slug: Slug, hash: z.string().regex(/^[0-9a-f]{16}$/), alt: z.string().min(1).max(400) }),
+);
+
+/** published_article_cover_file(): one file, base64. */
+export const CoverFileRow = z.object({
+  contentType: z.enum(["image/webp", "image/jpeg"]),
+  data: z.string().min(100),
+});

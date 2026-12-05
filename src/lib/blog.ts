@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { getPublishedArticle, getPublishedArticles, getArticleRedirect, type ArticleSummary } from "@/lib/content/read";
+import { getPublishedArticle, getPublishedArticles, getArticleRedirect, getServerCovers, type ArticleSummary, type ServerCover } from "@/lib/content/read";
 import type { ArticleContent } from "@/lib/editorial/content";
 import { pickRelated } from "@/lib/blog-helpers";
 import { coverFor, type Cover } from "@/lib/insight-covers";
@@ -43,7 +43,7 @@ export interface Article extends Post {
 
 export type ArticleResult = { kind: "article"; article: Article } | { kind: "redirect"; slug: string } | { kind: "missing" };
 
-function toMeta(s: ArticleSummary): PostMeta {
+function toMeta(s: ArticleSummary, covers: Map<string, ServerCover>): PostMeta {
   return {
     slug: s.slug,
     title: s.title,
@@ -56,12 +56,15 @@ function toMeta(s: ArticleSummary): PostMeta {
     category: s.category,
     readingMinutes: s.readingMinutes,
     relatedServices: s.relatedServices,
-    cover: coverFor({ slug: s.slug, category: s.category }),
+    cover: coverFor({ slug: s.slug, category: s.category }, covers.get(s.slug)),
   };
 }
 
 /** Published articles, newest first. The cached list is shared by every caller; a failure throws. */
-export const getPublishedPosts = cache(async (): Promise<Post[]> => (await getPublishedArticles()).map((s) => ({ meta: toMeta(s) })));
+export const getPublishedPosts = cache(async (): Promise<Post[]> => {
+  const [articles, covers] = await Promise.all([getPublishedArticles(), getServerCovers()]);
+  return articles.map((s) => ({ meta: toMeta(s, covers) }));
+});
 
 /**
  * One published article (with related reading picked from the cached list, not a second query), a
@@ -73,8 +76,9 @@ export const getArticle = cache(async (slug: string): Promise<ArticleResult> => 
     const to = await getArticleRedirect(slug);
     return to ? { kind: "redirect", slug: to } : { kind: "missing" };
   }
-  const related = pickRelated(article, await getPublishedArticles()).map((s) => ({ meta: toMeta(s) }));
-  return { kind: "article", article: { meta: toMeta(article), content: article.content, related } };
+  const [all, covers] = await Promise.all([getPublishedArticles(), getServerCovers()]);
+  const related = pickRelated(article, all).map((s) => ({ meta: toMeta(s, covers) }));
+  return { kind: "article", article: { meta: toMeta(article, covers), content: article.content, related } };
 });
 
 /** Slugs of published articles: what conditional content and related links may point to. */

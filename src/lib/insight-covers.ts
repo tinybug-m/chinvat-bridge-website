@@ -1,9 +1,9 @@
 /*
  * Cover images for Insights articles. The files are generated into public/images/insights/ by
  * `node scripts/insights/covers/render.mjs` (drawings in scripts/insights/covers/subjects.mjs); this
- * module only says which file an article uses and what it shows. An article without a bespoke cover
- * gets its category's, so every article (including one the backend published this morning) has an
- * image. No imports, so the unit tests load it directly (tests/unit/insight-covers.test.mjs).
+ * module only says which file an article uses and what it shows. Order: a cover drawn here (below),
+ * else one the SEO automation drew when it submitted the article (served from the database by
+ * app/images/insights/c/[file]), else the article's category's, so every article has an image. No imports, so the unit tests load it directly (tests/unit/insight-covers.test.mjs).
  *
  * Alt text describes what the picture shows, in plain words, for screen readers and image search.
  * Keep it true to the drawing and the article: no figures or claims either does not make.
@@ -66,6 +66,10 @@ const FALLBACK_ALT: Record<string, string> = {
 };
 
 export const COVER_DIR = "/images/insights";
+/** Covers the SEO automation drew: /images/insights/c/<slug>-<hash><variant>.<ext>, immutable. */
+export const SERVER_COVER_DIR = "/images/insights/c";
+/** A server cover's file name: slug, 16 hex digits of its content hash, variant, extension. */
+export const SERVER_COVER_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-([0-9a-f]{16})(-1200|-800|-og|-4x3|-1x1)?\.(webp|jpg)$/;
 /** Every generated cover has these files; the numbers are the pixel sizes. */
 export const COVER_WIDTHS = [800, 1200, 1600] as const;
 export const COVER_SIZE = { width: 1600, height: 900 } as const;
@@ -87,8 +91,8 @@ export interface Cover {
   structured: [string, string, string];
 }
 
-function build(key: string, alt: string, bespoke: boolean): Cover {
-  const base = `${COVER_DIR}/${key}`;
+function build(key: string, alt: string, bespoke: boolean, dir = COVER_DIR): Cover {
+  const base = `${dir}/${key}`;
   return {
     key,
     alt,
@@ -100,10 +104,14 @@ function build(key: string, alt: string, bespoke: boolean): Cover {
   };
 }
 
-/** The cover for an article: its own when one has been drawn, else its category's, else the default. */
-export function coverFor(article: { slug: string; category: string }): Cover {
+/**
+ * The cover for an article: drawn here, else drawn by the SEO automation (`server`, from
+ * getServerCovers()), else its category's, else the default.
+ */
+export function coverFor(article: { slug: string; category: string }, server?: { hash: string; alt: string }): Cover {
   const alt = ARTICLE_ALT[article.slug];
   if (alt) return build(article.slug, alt, true);
+  if (server) return build(`${article.slug}-${server.hash}`, server.alt, true, SERVER_COVER_DIR);
   const key = CATEGORY_KEY[article.category] ?? "default";
   return build(`category-${key}`, FALLBACK_ALT[key], false);
 }
