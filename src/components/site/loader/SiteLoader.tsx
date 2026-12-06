@@ -29,18 +29,18 @@ export function SiteLoader() {
           <span className="site-loader-pup-ground" />
           <span className="site-loader-pup-drawing">
             {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still in a static overlay */}
-            <img src="/windy-pop/duo/stand-ink.webp" alt="" loading="lazy" decoding="async" />
+            <img src="/windy-pop/duo/stand-ink.webp" width={945} height={683} alt="" loading="lazy" decoding="async" />
             <span className="site-loader-pup-built">
               <span className="site-loader-pup-clip">
                 <span className="site-loader-pup-inner">
                   {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-                  <img src="/windy-pop/duo/stand-colour.webp" alt="" loading="lazy" decoding="async" />
+                  <img src="/windy-pop/duo/stand-colour.webp" width={1260} height={910} alt="" loading="lazy" decoding="async" />
                 </span>
                 <span className="site-loader-pup-seam" />
               </span>
             </span>
             {/* eslint-disable-next-line @next/next/no-img-element -- as above: the whole dog in colour, for the flight */}
-            <img className="site-loader-pup-whole" src="/windy-pop/duo/stand-colour.webp" alt="" loading="lazy" decoding="async" />
+            <img className="site-loader-pup-whole" src="/windy-pop/duo/stand-colour.webp" width={1260} height={910} alt="" loading="lazy" decoding="async" />
           </span>
         </div>
         <div className="site-loader-pup-caption">
