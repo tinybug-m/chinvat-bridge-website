@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { Lockup } from "@/components/brand/Lockup";
 import { Container } from "@/components/system/Container";
+import { COMPANY_LINKEDIN_URL } from "@/lib/constants";
 import { prefetchFor, type ShellChrome, type SiteLink } from "./nav";
+
+const SEO_AUDIT_LINK: SiteLink = { label: "Free SEO audit", href: "/tools/seo-audit" };
 
 /*
  * On small screens Explore runs the full height of the first column and
@@ -13,7 +16,8 @@ const columnsFor = (chrome: ShellChrome): { title: string; links: SiteLink[]; cl
     links: [...chrome.sections, { label: chrome.footer.contactLinkLabel, href: chrome.contact.href }],
     className: "row-span-2 sm:row-span-1",
   },
-  { title: chrome.footer.columnTitles.disciplines, links: chrome.disciplines, className: "col-start-2" },
+  // The free SEO audit is a code-owned page (app/(pages)/tools/seo-audit), so its link is code too.
+  { title: chrome.footer.columnTitles.disciplines, links: [...chrome.disciplines, SEO_AUDIT_LINK], className: "col-start-2" },
   { title: chrome.footer.columnTitles.clients, links: [chrome.pricing, chrome.login], className: "col-start-2 sm:col-start-3" },
 ];
 
@@ -33,6 +37,14 @@ export function SiteFooter({ chrome }: { chrome: ShellChrome }) {
             className="mt-6 inline-flex min-h-11 items-center text-small text-ink underline decoration-line-strong underline-offset-4 transition-[color,text-decoration-color] duration-200 ease-out-quart hover:decoration-ink motion-reduce:transition-none"
           >
             {CONTACT_EMAIL}
+          </a>
+          <a
+            href={COMPANY_LINKEDIN_URL}
+            rel="me noopener"
+            target="_blank"
+            className="mt-1 flex min-h-11 w-fit items-center text-small text-ink-soft transition-colors duration-200 ease-out-quart hover:text-ink motion-reduce:transition-none"
+          >
+            LinkedIn<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
 

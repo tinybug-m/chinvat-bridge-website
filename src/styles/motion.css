@@ -121,3 +121,18 @@
     stroke-dashoffset: 1;
   }
 }
+
+/* SEO audit progress: the current stage's line drawing on, over and over (components/seo-audit). */
+@keyframes seo-audit-draw {
+  from {
+    transform: scaleX(0);
+  }
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}

@@ -1,0 +1,111 @@
+import "server-only";
+import { clientAddress } from "@/lib/client-address";
+import { isRateLimited } from "@/lib/rate-limit";
+import { readBodyLimited } from "@/lib/read-body";
+import { PageSpeedUnavailable, runPageSpeed } from "@/lib/seo-audit/pagespeed";
+import { AuditError, runAudit, withPerformance } from "@/lib/seo-audit/run";
+import type { AuditEvent } from "@/lib/seo-audit/types";
+import { normaliseTarget } from "@/lib/seo-audit/url";
+
+/*
+ * The SEO audit tool's API (page: /tools/seo-audit). POST {"url": "..."} and read back
+ * newline-delimited JSON events (lib/seo-audit/types.ts AuditEvent): stages as they start, the
+ * report, then PageSpeed Insights results folded into it. JSON-only (a cross-site form cannot send
+ * it without a CORS preflight, which this route never grants) and same-origin only.
+ *
+ * Limits: per visitor address, and per audited host across all visitors, so the tool cannot be used
+ * to hammer somebody else's site.
+ */
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const VISITOR_WINDOWS = [
+  { name: "10m", limit: 8, windowSeconds: 10 * 60 },
+  { name: "1d", limit: 40, windowSeconds: 24 * 60 * 60 },
+];
+const HOST_WINDOWS = [{ name: "1h", limit: 30, windowSeconds: 60 * 60 }];
+
+const json = (body: unknown, status: number) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const fail = (code: string, message: string, status: number) => json({ error: { code, message } }, status);
+
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return request.headers.get("sec-fetch-site") !== "cross-site";
+  try {
+    return new URL(origin).host === (request.headers.get("x-forwarded-host") ?? request.headers.get("host"));
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(request: Request) {
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return fail("unsupported_media_type", "Send JSON.", 415);
+  if (!sameOrigin(request)) return fail("forbidden", "Cross-site requests are not accepted.", 403);
+  const raw = await readBodyLimited(request, 4096);
+  if (raw === null) return fail("payload_too_large", "The request is too large.", 413);
+  let input: unknown;
+  try {
+    input = (JSON.parse(raw) as { url?: unknown }).url;
+  } catch {
+    return fail("invalid", "Enter a web address to audit.", 400);
+  }
+  const target = normaliseTarget(input);
+  if (!target.ok) return fail("invalid", target.reason, 400);
+
+  const address = clientAddress((name) => request.headers.get(name), process.env);
+  if (await isRateLimited("seo-audit", address, VISITOR_WINDOWS)) {
+    return fail("limited", "That’s a lot of audits in a row. Please wait a few minutes and try again.", 429);
+  }
+  const host = target.url.hostname.replace(/^www\./, "");
+  if (await isRateLimited("seo-audit-host", host, HOST_WINDOWS)) {
+    return fail("limited", "This site has been audited many times in the last hour. Please try again later.", 429);
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let open = true;
+      const send = (event: AuditEvent) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        } catch {
+          open = false;
+        }
+      };
+      try {
+        const report = await runAudit(target.url, (stage) => send({ type: "stage", stage }));
+        send({ type: "report", report });
+        if (report.facts.status < 400 && report.facts.contentType?.includes("html")) {
+          send({ type: "stage", stage: "performance" });
+          try {
+            const performance = await runPageSpeed(report.finalUrl);
+            send({ type: "performance", performance, report: withPerformance(report, performance) });
+          } catch (error) {
+            send({ type: "performance-unavailable", reason: error instanceof PageSpeedUnavailable ? error.message : "Performance could not be measured." });
+          }
+        }
+      } catch (error) {
+        if (error instanceof AuditError) send({ type: "error", code: error.code, message: error.message });
+        else {
+          console.error("[seo-audit] failed", error);
+          send({ type: "error", code: "internal", message: "Something went wrong running the audit. Please try again." });
+        }
+      }
+      send({ type: "done" });
+      if (open) controller.close();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      // Stops proxies buffering the stream, so stages show as they happen.
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

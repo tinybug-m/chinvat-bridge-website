@@ -67,7 +67,7 @@ export function PerchedCard({ children, className, invite, onDog }: { children: 
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- only without WebGL: the dog sitting, in ink */}
-        <img className={styles.poster} src="/windy-pop/duo/ink.webp" alt="" loading="lazy" decoding="async" />
+        <img className={styles.poster} src="/windy-pop/duo/ink.webp" width={814} height={614} alt="" loading="lazy" decoding="async" />
       </div>
       {invite ? <DogLine {...invite} /> : null}
       <div

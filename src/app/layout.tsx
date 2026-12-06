@@ -7,7 +7,7 @@ import { LOADER_RUNTIME } from "@/components/site/loader/loader-runtime";
 import { LoaderGate } from "@/components/site/loader/LoaderGate";
 import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
-import { SITE_URL } from "@/lib/constants";
+import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, COMPANY_LINKEDIN_URL, SITE_URL } from "@/lib/constants";
 import { getSiteChrome } from "@/lib/content/read";
 
 /** Site-wide defaults from settings:site; every page refines them. */
@@ -69,6 +69,8 @@ function siteJsonLd(settings: Awaited<ReturnType<typeof getSiteChrome>>["setting
         areaServed: settings.organization.areaServed,
         address: { "@type": "PostalAddress", addressCountry: settings.organization.addressCountry },
         knowsAbout: settings.organization.knowsAbout,
+        sameAs: [COMPANY_LINKEDIN_URL],
+        founder: { "@type": "Person", name: ARTICLE_AUTHOR, url: ARTICLE_AUTHOR_URL, sameAs: [ARTICLE_AUTHOR_URL] },
       },
       {
         "@type": "WebSite",

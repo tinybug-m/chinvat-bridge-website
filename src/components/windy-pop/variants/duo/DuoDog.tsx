@@ -340,7 +340,7 @@ function CornerHit({ fallback, show, panel }: { fallback: boolean; show: boolean
       >
         {fallback ? (
           // eslint-disable-next-line @next/next/no-img-element -- only without WebGL: the dog as a still
-          <img className={styles.hitPoster} src="/windy-pop/duo/ink.webp" alt="" decoding="async" />
+          <img className={styles.hitPoster} src="/windy-pop/duo/ink.webp" width={814} height={614} alt="" decoding="async" />
         ) : null}
         {!panel ? (
           <span className={styles.badge} data-open={hello || undefined} aria-hidden="true">
