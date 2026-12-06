@@ -68,6 +68,10 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
 - **Contact**: the homepage's section is `windy-pop/variants/contact/HomeContact.tsx` (form, the dog, and the
   Windy Pup chat where `isChatAvailable()`) → `actions/enquiry.ts`: stores the lead in `public.enquiries`
   (worked in `/admin/enquiries`), then emails it (Gmail SMTP via `src/lib/mail.ts`; logs instead in dev).
+- **SEO audit tool** (`/tools/seo-audit`): page in `app/(pages)/tools/seo-audit`, UI in `components/seo-audit/`,
+  streaming API `api/seo-audit` (rate-limited per visitor and per audited host), engine in `src/lib/seo-audit/`
+  (`fetch.ts` refuses private addresses at connect time; `checks.ts` holds every check; `score.ts` the weights).
+  Speed comes from PageSpeed Insights (`PAGESPEED_API_KEY`). Tests: `tests/unit/seo-audit.test.mjs`.
 - **Windy Pup** (`docs/WINDY_PUP.md`): the dog and its chat, the homepage's hero (`/windy-pup` redirects
   to `/`). Its geometry is built once per page in a worker (`windy-pop/parts.ts`, `dog.worker.ts`)
   and shared by every stage; `tests/unit/windy-pop-build.test.mjs` guards that speed-ups move no vertex.

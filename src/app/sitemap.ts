@@ -19,11 +19,14 @@ import { coverFor } from "@/lib/insight-covers";
  */
 export const dynamic = "force-dynamic";
 
+/** Pages that live in code rather than the content store, so sitemap_entries() can't list them. */
+const CODE_PAGES = [{ kind: "page" as const, path: "/tools/seo-audit", lastModified: null }];
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [entries, articles, server] = await Promise.all([getSitemapEntries(), getPublishedArticles(), getServerCovers()]);
   const covers = new Map(articles.map((a) => [`/insights/${a.slug}`, coverFor(a, server.get(a.slug)).src]));
   return buildSitemap(
     SITE_URL,
-    entries.map((e) => (e.kind === "article" && covers.has(e.path) ? { ...e, images: [covers.get(e.path) as string] } : e)),
+    [...entries, ...CODE_PAGES.filter((p) => !entries.some((e) => e.path === p.path))].map((e) => (e.kind === "article" && covers.has(e.path) ? { ...e, images: [covers.get(e.path) as string] } : e)),
   );
 }
