@@ -55,11 +55,21 @@ function ruleMatches(pattern: string, path: string): boolean {
   return new RegExp(`^${regex}${anchored ? "$" : ""}`).test(path);
 }
 
-/** The rules that apply to `agent` (e.g. "googlebot"): its own groups, else the `*` groups. */
+/**
+ * The rules that apply to `agent` (e.g. "googlebot-news"): the groups naming the most specific match
+ * (a "Googlebot-News" group beats a "Googlebot" group, and only one of them applies), else the `*` groups.
+ * Groups naming the same agent are combined, as Google does.
+ */
 function rulesFor(robots: Robots, agent: string): RobotsGroup["rules"] {
-  const own = robots.groups.filter((g) => g.agents.some((a) => a !== "*" && agent.startsWith(a)));
-  const chosen = own.length > 0 ? own : robots.groups.filter((g) => g.agents.includes("*"));
+  const match = (g: RobotsGroup) => Math.max(0, ...g.agents.filter((a) => a !== "*" && agent.startsWith(a)).map((a) => a.length));
+  const best = Math.max(0, ...robots.groups.map(match));
+  const chosen = best > 0 ? robots.groups.filter((g) => match(g) === best) : robots.groups.filter((g) => g.agents.includes("*"));
   return chosen.flatMap((g) => g.rules);
+}
+
+/** True when some group names `agent` or a shorter token it starts with (not counting `*`). */
+export function namesAgent(robots: Robots, agent: string): boolean {
+  return robots.groups.some((g) => g.agents.some((a) => a !== "*" && agent.startsWith(a)));
 }
 
 /** Whether `agent` may crawl `pathWithQuery`, with the rule that decided (null when none matched). */

@@ -68,10 +68,15 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
 - **Contact**: the homepage's section is `windy-pop/variants/contact/HomeContact.tsx` (form, the dog, and the
   Windy Pup chat where `isChatAvailable()`) → `actions/enquiry.ts`: stores the lead in `public.enquiries`
   (worked in `/admin/enquiries`), then emails it (Gmail SMTP via `src/lib/mail.ts`; logs instead in dev).
-- **SEO audit tool** (`/tools/seo-audit`): page in `app/(pages)/tools/seo-audit`, UI in `components/seo-audit/`,
-  streaming API `api/seo-audit` (rate-limited per visitor and per audited host), engine in `src/lib/seo-audit/`
-  (`fetch.ts` refuses private addresses at connect time; `checks.ts` holds every check; `score.ts` the weights).
-  Speed comes from PageSpeed Insights (`PAGESPEED_API_KEY`). Tests: `tests/unit/seo-audit.test.mjs`.
+- **SEO audit tool** (`/tools/seo-audit`, method at `/tools/seo-audit/methodology`): pages in `app/(pages)/tools/seo-audit`,
+  UI in `components/seo-audit/`, streaming API `api/seo-audit` (rate-limited per visitor and per audited host; one
+  `[seo-audit] audit` log line per run), engine in `src/lib/seo-audit/` (`fetch.ts` refuses private addresses at
+  connect time; `checks.ts` holds every check; `score.ts` the weights; `challenge.ts` spots bot protection, which
+  gets no score; `crawlers.ts` the AI crawlers; `schema-rules.ts` Google's rich-result requirements;
+  `methodology.ts` documents every finding id, and a test fails when one is missing). Severity says certainty:
+  fail = confirmed problem, warn = recommendation, info = note, unverified = couldn't check (never scored).
+  Speed comes from PageSpeed Insights (`PAGESPEED_API_KEY`). An audit run is remembered in the tab's journey
+  (`components/site/journey.ts`) so the contact form can mention it. Tests: `tests/unit/seo-audit*.test.mjs`.
 - **Windy Pup** (`docs/WINDY_PUP.md`): the dog and its chat, the homepage's hero (`/windy-pup` redirects
   to `/`). Its geometry is built once per page in a worker (`windy-pop/parts.ts`, `dog.worker.ts`)
   and shared by every stage; `tests/unit/windy-pop-build.test.mjs` guards that speed-ups move no vertex.
@@ -95,6 +100,7 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
 | `home/services/energy/ink.generated.json` | `pnpm energy:ink` with a server running; `pnpm test:unit` fails when stale. Don't read it |
 | `src/app/{icon.svg,favicon.ico,apple-icon.png,opengraph-image.*}`, `public/brand/chinvat-bridge-mark.png` | `node scripts/brand/render-brand-assets.mjs` |
 | `public/bridge/*.png`, `public/bridge-studies/*` | `scripts/poster/bridge*.mjs` |
+| `public/images/tools/seo-audit-og.png` (SEO audit share card) | `node scripts/brand/render-brand-assets.mjs --only seo-audit` |
 | `public/images/insights/*` (article covers) | `node scripts/insights/covers/render.mjs [<slug>…]`; `pnpm test:unit` fails when one is missing |
 
 ## Not production code

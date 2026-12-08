@@ -3,6 +3,7 @@ import { SITE_URL } from "@/lib/constants";
 import { buildSitemap } from "@/lib/blog-helpers";
 import { getPublishedArticles, getServerCovers, getSitemapEntries } from "@/lib/content/read";
 import { coverFor } from "@/lib/insight-covers";
+import { METHOD_UPDATED } from "@/lib/seo-audit/methodology";
 
 /*
  * Entries come from Supabase's sitemap_entries() (published pages that are not noindex, and published
@@ -20,7 +21,10 @@ import { coverFor } from "@/lib/insight-covers";
 export const dynamic = "force-dynamic";
 
 /** Pages that live in code rather than the content store, so sitemap_entries() can't list them. */
-const CODE_PAGES = [{ kind: "page" as const, path: "/tools/seo-audit", lastModified: null }];
+const CODE_PAGES = [
+  { kind: "page" as const, path: "/tools/seo-audit", lastModified: null },
+  { kind: "page" as const, path: "/tools/seo-audit/methodology", lastModified: METHOD_UPDATED },
+];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [entries, articles, server] = await Promise.all([getSitemapEntries(), getPublishedArticles(), getServerCovers()]);

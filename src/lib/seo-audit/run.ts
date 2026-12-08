@@ -1,17 +1,21 @@
 import "server-only";
 import { gunzipSync } from "node:zlib";
-import { auditFindings, performanceFindings, schemaNodes, type SiteSignals } from "./checks";
+import { detectBlock } from "./challenge";
+import { auditFindings, classifyLink, performanceFindings, robotsState, schemaNodes, type LinkOutcome, type SiteSignals } from "./checks";
+import { crawlerAccess } from "./crawlers";
 import { decodeBody, fetchFollowing, fetchOnce, FetchFailure, type FetchResponse } from "./fetch";
 import { readPage, type ParsedPage } from "./page";
 import { parseRobots } from "./robots";
 import { categoryScores, overallScore, prioritise } from "./score";
 import type { AuditReport, AuditStage, PageFacts, PerformanceReport } from "./types";
-import { checkUrl } from "./url";
+import { checkUrl, withoutTracking } from "./url";
 
 /*
  * Runs one audit: the page, then (in parallel) robots.txt, the sitemap, the http:// and www twins,
  * and a sample of the page's links; then the checks. Every fetch goes through ./fetch, which
  * refuses private addresses. Bounded throughout: sizes, timeouts and the number of links tested.
+ * When bot protection answers instead of the page (./challenge), the page is not read and there is
+ * no score: only the site-wide checks that could still be made are reported.
  */
 
 const PAGE = { maxBytes: 5_000_000, timeoutMs: 15_000 };
@@ -45,17 +49,18 @@ async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R
   return results;
 }
 
-async function checkLink(url: string): Promise<number | null> {
+async function checkLink(url: string): Promise<{ status: number | null; outcome: LinkOutcome }> {
   const target = checkUrl(new URL(url));
-  if (!target.ok) return null;
+  if (!target.ok) return { status: null, outcome: "unknown" };
+  const judge = (response: FetchResponse) => ({ status: response.status, outcome: classifyLink(response.status, null, detectBlock(response.status, response.headers, "")?.kind === "challenge") });
   try {
     const head = await fetchFollowing(target.url, { method: "HEAD", maxBytes: 0, timeoutMs: LINK_SAMPLE.timeoutMs, maxHops: 5 });
-    // Some servers refuse HEAD (405, 501) or answer it differently (403, 404 from CDNs): retry with GET.
-    if (![403, 404, 405, 501].includes(head.response.status)) return head.response.status;
+    // Some servers refuse HEAD (400, 405, 501) or answer it differently (403, 404 from CDNs): retry with GET.
+    if (![400, 403, 404, 405, 501].includes(head.response.status)) return judge(head.response);
     const get = await fetchFollowing(target.url, { ...SMALL, timeoutMs: LINK_SAMPLE.timeoutMs, maxHops: 5 });
-    return get.response.status;
-  } catch {
-    return null;
+    return judge(get.response);
+  } catch (error) {
+    return { status: null, outcome: classifyLink(null, error instanceof FetchFailure ? error.code : null) };
   }
 }
 
@@ -80,7 +85,12 @@ async function readSitemap(candidates: { url: string; source: "robots" | "defaul
     const target = checkUrl(new URL(candidate.url));
     if (!target.ok) continue;
     const fetched = await settle(fetchFollowing(target.url, { maxBytes: 10_000_000, timeoutMs: 10_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5" }));
-    if (!fetched || fetched.response.status >= 400) continue;
+    if (!fetched) continue;
+    // A refusal or challenge says nothing about whether the sitemap exists; a 404 says it doesn't.
+    if (detectBlock(fetched.response.status, fetched.response.headers, fetched.response.status >= 400 ? decodeBody(fetched.response) : "") || fetched.response.status === 401) {
+      return { url: candidate.url, status: fetched.response.status, kind: "unreachable", urlCount: 0, listsPage: null, source: candidate.source };
+    }
+    if (fetched.response.status >= 400) continue;
     let body = fetched.response.body;
     if (body[0] === 0x1f && body[1] === 0x8b) {
       try {
@@ -93,7 +103,9 @@ async function readSitemap(candidates: { url: string; source: "robots" | "defaul
     const base = { url: candidate.url, status: fetched.response.status, source: candidate.source };
     if (/<sitemapindex[\s>]/i.test(xml)) return { ...base, kind: "index", urlCount: (xml.match(/<sitemap[\s>]/gi) ?? []).length, listsPage: null };
     if (/<urlset[\s>]/i.test(xml)) {
-      const variants = [pageUrl, pageUrl.endsWith("/") ? pageUrl.slice(0, -1) : `${pageUrl}/`].map((u) => `<loc>${xmlEscape(u)}</loc>`);
+      // The page as entered and without tracking parameters, each with and without a trailing slash.
+      const forms = [...new Set([pageUrl, withoutTracking(new URL(pageUrl)).href])];
+      const variants = forms.flatMap((u) => [u, u.endsWith("/") ? u.slice(0, -1) : `${u}/`]).map((u) => `<loc>${xmlEscape(u)}</loc>`);
       const compact = xml.replace(/<loc>\s+|\s+<\/loc>/g, (m) => m.trim());
       return { ...base, kind: "urlset", urlCount: (xml.match(/<url[\s>]/gi) ?? []).length, listsPage: variants.some((v) => compact.includes(v)) };
     }
@@ -131,7 +143,9 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
   const { response, hops } = main;
   const finalUrl = new URL(response.url);
   const html = isHtml(response) ? decodeBody(response) : null;
-  const page = html !== null ? readPage(html, finalUrl.href) : null;
+  const blocked = detectBlock(response.status, response.headers, html ?? "");
+  // A challenge page is not the page: never read it as content.
+  const page = html !== null && !blocked ? readPage(html, finalUrl.href) : null;
 
   onStage("site");
   const origin = finalUrl.origin;
@@ -143,10 +157,11 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     finalUrl.protocol === "https:" ? settle(fetchOnce(new URL(`http://${finalUrl.host}${finalUrl.pathname}${finalUrl.search}`), SMALL)) : Promise.resolve(null);
   const twinPromise = twin ? settle(fetchFollowing(new URL(`${finalUrl.protocol}//${twin}/`), { ...SMALL, maxHops: 4 })) : Promise.resolve(null);
   const sample = page ? linkSample(page, finalUrl.href) : [];
-  const linksPromise = pool(sample, LINK_SAMPLE.concurrency, async (link) => ({ ...link, status: await checkLink(link.url) }));
+  const linksPromise = pool(sample, LINK_SAMPLE.concurrency, async (link) => ({ ...link, ...(await checkLink(link.url)) }));
 
   const robotsFetched = await robotsPromise;
-  const robotsText = robotsFetched && robotsFetched.response.status < 300 ? decodeBody(robotsFetched.response) : null;
+  const robotsBlocked = robotsFetched ? detectBlock(robotsFetched.response.status, robotsFetched.response.headers, decodeBody(robotsFetched.response)) !== null : false;
+  const robotsText = robotsFetched && robotsFetched.response.status < 300 && !robotsBlocked ? decodeBody(robotsFetched.response) : null;
   const declared = robotsText ? parseRobots(robotsText).sitemaps : [];
   const sitemapPromise = readSitemap(
     [...declared.slice(0, 2).map((url) => ({ url, source: "robots" as const })), ...(declared.length === 0 ? [{ url: `${origin}/sitemap.xml`, source: "default" as const }] : [])].filter((c) => {
@@ -164,7 +179,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
 
   onStage("analyse");
   const site: SiteSignals = {
-    robots: { url: robotsUrl, status: robotsFetched?.response.status ?? null, text: robotsText },
+    robots: { url: robotsUrl, status: robotsFetched?.response.status ?? null, text: robotsText, ...(robotsBlocked ? { blocked: true } : {}) },
     sitemap,
     http: httpResponse ? { status: httpResponse.status, location: httpResponse.headers.location ?? null } : null,
     twin: twin ? { host: twin, status: twinFetched?.response.status ?? null, finalUrl: twinFetched?.response.url ?? null } : null,
@@ -180,6 +195,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     transferBytes: response.transferBytes,
     truncated: response.truncated,
     ttfbMs: response.ttfbMs,
+    blocked,
   };
   const findings = prioritise(auditFindings(fetched, page, site));
   const categories = categoryScores(findings);
@@ -216,7 +232,9 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     requestedUrl: target.href,
     finalUrl: finalUrl.href,
     auditedAt: new Date().toISOString(),
-    score: overallScore(categories, findings),
+    score: blocked ? null : overallScore(categories, findings),
+    ...(blocked ? { blocked } : {}),
+    crawlers: crawlerAccess(site.robots.text !== null ? parseRobots(site.robots.text) : null, robotsState(site), finalUrl.pathname + finalUrl.search),
     categories,
     findings,
     facts,
@@ -227,5 +245,5 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
 export function withPerformance(report: AuditReport, performance: PerformanceReport): AuditReport {
   const findings = prioritise([...report.findings.filter((f) => f.category !== "performance"), ...performanceFindings(performance)]);
   const categories = categoryScores(findings);
-  return { ...report, findings, categories, score: overallScore(categories, findings) };
+  return { ...report, findings, categories, score: report.blocked ? null : overallScore(categories, findings) };
 }

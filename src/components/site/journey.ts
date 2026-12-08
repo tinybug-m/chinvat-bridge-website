@@ -1,6 +1,6 @@
 /*
- * Where a visit started and the page read just before the contact form, so an enquiry can say
- * which page prompted it (seo/overnight-2026-11-18/14-conversion-optimisation.md). Held in this
+ * Where a visit started, the page read just before the contact form and any SEO audit run on the way,
+ * so an enquiry can say what prompted it (seo/overnight-2026-11-18/14-conversion-optimisation.md). Held in this
  * module's memory for the life of the tab: nothing is written to cookies or storage, and nothing
  * leaves the browser unless the visitor sends a message. The referrer is kept as a host name only.
  */
@@ -12,6 +12,8 @@ export interface Journey {
   referrer: string;
   /** The page read immediately before the current one ("" on the first page). */
   previous: string;
+  /** The last SEO audit run in this tab (components/seo-audit): the audited page as host and path, its score and problem count. */
+  audit?: { page: string; score: number | null; problems: number };
 }
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign"] as const;
@@ -46,6 +48,11 @@ export function recordPage(pathname: string) {
     journey = { ...journey, previous: current };
     current = pathname;
   }
+}
+
+/** Notes the SEO audit just run, so an enquiry sent afterwards can say what was audited. */
+export function recordAudit(audit: NonNullable<Journey["audit"]>) {
+  journey = { ...journey, audit };
 }
 
 export const readJourney = (): Journey => journey;

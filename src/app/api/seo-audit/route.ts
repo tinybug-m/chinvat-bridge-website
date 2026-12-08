@@ -15,6 +15,10 @@ import { normaliseTarget } from "@/lib/seo-audit/url";
  *
  * Limits: per visitor address, and per audited host across all visitors, so the tool cannot be used
  * to hammer somebody else's site.
+ *
+ * Each audit writes one line to the server log ("[seo-audit] audit {...}"): the audited host, the
+ * outcome and the score, never the visitor's address or the full report. That is the tool's usage
+ * record (read in Vercel's logs); enquiries that follow an audit carry it in their journey.
  */
 
 export const dynamic = "force-dynamic";
@@ -75,10 +79,15 @@ export async function POST(request: Request) {
           open = false;
         }
       };
+      const started = Date.now();
+      const log = (outcome: string, extra: Record<string, unknown> = {}) =>
+        console.info(`[seo-audit] audit ${JSON.stringify({ host: target.url.hostname, outcome, ms: Date.now() - started, ...extra })}`);
       try {
         const report = await runAudit(target.url, (stage) => send({ type: "stage", stage }));
         send({ type: "report", report });
-        if (report.facts.status < 400 && report.facts.contentType?.includes("html")) {
+        log(report.blocked ? "blocked" : "completed", { score: report.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
+        // A page bot protection kept from us has no speed to measure: PageSpeed would time the challenge.
+        if (!report.blocked && report.facts.status < 400 && report.facts.contentType?.includes("html")) {
           send({ type: "stage", stage: "performance" });
           try {
             const performance = await runPageSpeed(report.finalUrl);
@@ -88,8 +97,10 @@ export async function POST(request: Request) {
           }
         }
       } catch (error) {
-        if (error instanceof AuditError) send({ type: "error", code: error.code, message: error.message });
-        else {
+        if (error instanceof AuditError) {
+          log("unreachable", { code: error.code });
+          send({ type: "error", code: error.code, message: error.message });
+        } else {
           console.error("[seo-audit] failed", error);
           send({ type: "error", code: "internal", message: "Something went wrong running the audit. Please try again." });
         }

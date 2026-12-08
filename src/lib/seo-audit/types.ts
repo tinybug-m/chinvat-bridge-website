@@ -3,10 +3,15 @@
  * page that shows the report (components/seo-audit). Types only, so the client bundle pulls in nothing.
  */
 
-/** fail: costs rankings or visibility; warn: worth fixing; pass: done right; info: context, not scored. */
-export type Severity = "fail" | "warn" | "pass" | "info";
+/**
+ * fail: a confirmed problem (search engines or visitors are affected now); warn: a recommendation worth
+ * acting on; pass: done right; info: an observation, not scored; unverified: we could not check it, so
+ * it is neither credited nor held against the page.
+ */
+export type Severity = "fail" | "warn" | "pass" | "info" | "unverified";
 
-export type CategoryKey = "indexing" | "content" | "technical" | "performance" | "links" | "images" | "structured" | "social";
+/** "access" (search engines and AI assistants) is reported but never scored. */
+export type CategoryKey = "indexing" | "content" | "technical" | "performance" | "links" | "images" | "structured" | "social" | "access";
 
 export interface Finding {
   id: string;
@@ -31,7 +36,7 @@ export interface CategoryScore {
   label: string;
   /** 0–100, or null when nothing in the category was scored. */
   score: number | null;
-  counts: Record<Exclude<Severity, "info">, number>;
+  counts: Record<"pass" | "warn" | "fail", number>;
 }
 
 export interface RedirectHop {
@@ -85,12 +90,44 @@ export interface PerformanceReport {
   opportunities: { title: string; savings: string | null }[];
 }
 
+/** Bot protection or a refusal answered instead of the page: what we saw, so the report can say so. */
+export interface Blocked {
+  /** "challenge": a bot check (JavaScript or CAPTCHA); "refused": 403 or a WAF block page; "rate-limited": 429. */
+  kind: "challenge" | "refused" | "rate-limited";
+  /** The service that answered, when its signature is recognisable (Cloudflare, Vercel, …). */
+  provider: string | null;
+  status: number;
+  /** The headers or page text that identified it. */
+  evidence: string[];
+}
+
+/** What robots.txt says to one search engine's or AI assistant's crawler about this page. */
+export interface CrawlerAccess {
+  token: string;
+  provider: string;
+  /** search: finds pages to show and cite; user: fetches a page when a person asks; training: model training only. */
+  role: "search" | "user" | "training";
+  /** What the crawler serves, in plain words. */
+  purpose: string;
+  /** allowed or blocked by robots.txt; none: no robots.txt (everything allowed); unknown: robots.txt could not be read. */
+  robots: "allowed" | "blocked" | "none" | "unknown";
+  /** The deciding rule, when one matched. */
+  rule: string | null;
+  /** What the provider documents about robots.txt for this agent, when it is not simply "obeys". */
+  note?: string;
+}
+
 export interface AuditReport {
   requestedUrl: string;
   finalUrl: string;
   /** ISO time the audit ran. */
   auditedAt: string;
-  score: number;
+  /** 0–100, or null when the page itself could not be read (blocked), so there is nothing fair to score. */
+  score: number | null;
+  /** Set when bot protection or a refusal answered instead of the page. */
+  blocked?: Blocked;
+  /** robots.txt permissions for search engines and AI assistants, for this page. */
+  crawlers: CrawlerAccess[];
   categories: CategoryScore[];
   findings: Finding[];
   facts: PageFacts;

@@ -1,0 +1,211 @@
+import type { Metadata } from "next";
+import { ArticleEnd } from "@/components/insights/ArticleEnd";
+import { ServiceSection, TextGrid } from "@/components/services/ServiceBlocks";
+import { JsonLdScripts, breadcrumbJsonLd } from "@/components/services/structured-data";
+import { PageHeader } from "@/components/system/PageHeader";
+import { SiteShell } from "@/components/templates/SiteShell";
+import { SITE_URL } from "@/lib/constants";
+import { getSiteChrome } from "@/lib/content/read";
+import { pageMetadata } from "@/lib/metadata";
+import { SHARE_IMAGE } from "@/lib/seo-audit/share";
+import { CRAWLERS } from "@/lib/seo-audit/crawlers";
+import { METHOD_SECTIONS, METHOD_UPDATED } from "@/lib/seo-audit/methodology";
+import { CATEGORIES, CRITICAL_CAP } from "@/lib/seo-audit/score";
+
+/*
+ * How the free SEO audit works, check by check: rendered from lib/seo-audit/methodology.ts (the
+ * checks), lib/seo-audit/score.ts (the weights) and lib/seo-audit/crawlers.ts (the AI crawlers), so the
+ * page describes what the engine actually does. Each finding in a report links to its #check-<id>.
+ */
+
+const PATH = "/tools/seo-audit/methodology";
+const TOOL = "/tools/seo-audit";
+const TITLE = "How our SEO audit works: checks and scoring";
+const DESCRIPTION = "Every check our free SEO audit makes, how each is judged and scored, the AI crawlers it covers, its limits, and the Google documentation behind each rule.";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings } = await getSiteChrome();
+  return pageMetadata({ title: TITLE, description: DESCRIPTION, path: PATH, image: SHARE_IMAGE }, settings);
+}
+
+const OUTCOMES = [
+  { title: "Problem", body: "Confirmed: search engines or visitors are affected now, such as noindex, a 404 or a page Googlebot is blocked from. Earns no credit." },
+  { title: "Improve", body: "A recommendation worth acting on, such as a missing meta description or images without alt text. Earns half credit." },
+  { title: "Note", body: "An observation, not scored: title length, word count, recommended structured data properties, opting out of AI training." },
+  { title: "Not checked", body: "We couldn't complete the check: bot protection answered, a link refused automated requests, robots.txt didn't answer. Never held against the page." },
+];
+
+const LIMITS = [
+  { title: "One page, not the whole site", body: "Problems that only show across many pages (duplicate titles, orphan pages, internal link depth) need a full crawl." },
+  { title: "HTML as served", body: "JavaScript isn't run. If the content appears only after it runs, the audit says so rather than guessing what a renderer would see." },
+  { title: "Our server, not Google's", body: "Response times are measured once from our server. Firewalls may treat our request differently from Googlebot's, which is why bot protection is reported as not checked." },
+  { title: "Permission, not access", body: "robots.txt says what a crawler is allowed to do. Whether a firewall lets it through can only be seen by the crawler itself, so the audit never claims a crawler can reach a page." },
+  { title: "Eligibility, not a guarantee", body: "Structured data with every required property can earn a rich result; Google decides whether to show one. Nothing here measures rankings." },
+  { title: "Nothing stored", body: "Reports aren't saved. A shareable link runs the audit again. Each visitor and each audited site can be checked a limited number of times per hour." },
+];
+
+const ROLE_LABEL = { search: "Search", user: "Fetches when someone asks", training: "Model training" } as const;
+
+export default function MethodologyPage() {
+  const url = `${SITE_URL}${PATH}`;
+  const scored = CATEGORIES.filter((c) => c.weight > 0);
+  const unscored = CATEGORIES.filter((c) => c.weight === 0);
+  const updated = new Date(`${METHOD_UPDATED}T12:00:00Z`).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
+  return (
+    <SiteShell>
+      <PageHeader
+        kicker="Free SEO audit tool"
+        title="How the audit works"
+        lede="Every check our free SEO audit makes, how it is judged and scored, and where each rule comes from. Only what the tool actually does is described here."
+        compact
+      >
+        <p className="text-small text-ink-muted">
+          Last reviewed <time dateTime={METHOD_UPDATED}>{updated}</time>.{" "}
+          <a href={TOOL} className="text-cobalt-700 underline decoration-cobalt-700/35 underline-offset-[0.22em] hover:decoration-cobalt-700">
+            Run the audit
+          </a>
+        </p>
+      </PageHeader>
+
+      <ServiceSection id="outcomes" title="What a finding means" intro="Every finding says how sure we are, in words as well as colour.">
+        <TextGrid items={OUTCOMES} />
+      </ServiceSection>
+
+      <ServiceSection
+        id="scoring"
+        title="How the score is worked out"
+        className="bg-paper-raised"
+        intro={`Within a category, each scored check earns its weight in full when it passes, half when it is worth improving and nothing for a confirmed problem. The overall score weights the categories below. A critical problem (the page can't be indexed at all) caps it at ${CRITICAL_CAP}. When bot protection answers instead of the page there is no score at all, rather than one worked out from a challenge page.`}
+      >
+        <table className="w-full border-b border-line text-small">
+          <caption className="sr-only">Category weights in the overall score</caption>
+          <thead>
+            <tr className="text-left text-ink-muted">
+              <th scope="col" className="py-3 font-normal">
+                Category
+              </th>
+              <th scope="col" className="py-3 text-right font-normal">
+                Weight
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {scored.map((c) => (
+              <tr key={c.key} className="border-t border-line">
+                <th scope="row" className="py-3 text-left font-normal text-ink">
+                  <a href={`#${c.key}`} className="hover:text-cobalt-700">
+                    {c.label}
+                  </a>
+                </th>
+                <td className="py-3 text-right text-ink tabular-nums">{c.weight}%</td>
+              </tr>
+            ))}
+            {unscored.map((c) => (
+              <tr key={c.key} className="border-t border-line">
+                <th scope="row" className="py-3 text-left font-normal text-ink">
+                  <a href={`#${c.key}`} className="hover:text-cobalt-700">
+                    {c.label}
+                  </a>
+                </th>
+                <td className="py-3 text-right text-ink-muted">Reported, not scored</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-6 max-w-measure text-body text-pretty text-ink-soft">
+          Crawling and indexing weighs most because nothing else matters if a page can&rsquo;t be indexed. Speed is weighted below content because Google uses real visitors&rsquo; Core Web Vitals as one signal among many. Social sharing isn&rsquo;t search, and no single number can honestly sum up AI visibility, so both are reported without a score. When PageSpeed Insights doesn&rsquo;t answer, the remaining categories share the weight.
+        </p>
+      </ServiceSection>
+
+      {METHOD_SECTIONS.map((section, i) => (
+        <ServiceSection key={section.key} id={section.key} title={section.title} intro={section.intro} className={i % 2 === 1 ? "bg-paper-raised" : undefined}>
+          <div className="border-b border-line">
+            {section.checks.map((check) => (
+              <div key={check.ids[0]} id={`check-${check.ids[0]}`} className="scroll-mt-28 border-t border-line py-6">
+                {check.ids.slice(1).map((id) => (
+                  <span key={id} id={`check-${id}`} className="block scroll-mt-28" aria-hidden />
+                ))}
+                <h3 className="text-body font-medium text-ink">{check.name}</h3>
+                <p className="mt-2 max-w-measure text-small text-pretty text-ink-soft">{check.judged}</p>
+                {check.source ? (
+                  <p className="mt-2 text-small">
+                    <a href={check.source.href} className="text-cobalt-700 underline decoration-cobalt-700/35 underline-offset-[0.22em] hover:decoration-cobalt-700" rel="noopener">
+                      {check.source.label}
+                    </a>
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+          {section.key === "access" ? (
+            <div className="mt-10">
+              <h3 className="text-body font-medium text-ink">The crawlers covered</h3>
+              <p className="mt-2 max-w-measure text-small text-pretty text-ink-soft">From each provider&rsquo;s own documentation. Training and search are controlled separately: blocking one says nothing about the other.</p>
+              <table className="mt-4 w-full border-b border-line text-small">
+                <caption className="sr-only">Crawlers whose robots.txt permissions the audit reports</caption>
+                <thead>
+                  <tr className="text-left text-ink-muted">
+                    <th scope="col" className="py-3 pr-4 font-normal">
+                      Crawler
+                    </th>
+                    <th scope="col" className="py-3 pr-4 font-normal">
+                      Kind
+                    </th>
+                    <th scope="col" className="py-3 font-normal">
+                      What it does
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CRAWLERS.map((c) => (
+                    <tr key={c.token} className="border-t border-line align-top">
+                      <th scope="row" className="py-3 pr-4 text-left font-normal text-ink">
+                        <a href={c.source} rel="noopener" className="underline decoration-line-strong underline-offset-2 hover:text-cobalt-700">
+                          {c.token}
+                        </a>
+                        <span className="block text-ink-muted">{c.provider}</span>
+                      </th>
+                      <td className="py-3 pr-4 text-ink-soft">{ROLE_LABEL[c.role]}</td>
+                      <td className="py-3 text-pretty text-ink-soft">
+                        {c.purpose}
+                        {c.note ? <span className="mt-1 block text-ink-muted">{c.note}</span> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </ServiceSection>
+      ))}
+
+      <ServiceSection id="limits" title="What it can't tell you">
+        <TextGrid items={LIMITS} />
+      </ServiceSection>
+
+      <ArticleEnd related={[]} title="Want the whole site checked?" lede="The audit reads one page. Our technical SEO work covers every page, fixes what holds the site back and measures the change in Search Console." cta="Talk to us about SEO" />
+
+      <JsonLdScripts
+        data={[
+          {
+            "@context": "https://schema.org",
+            "@type": "TechArticle",
+            "@id": `${url}#article`,
+            headline: "How the Chinvat Bridge SEO audit works",
+            description: DESCRIPTION,
+            url,
+            dateModified: METHOD_UPDATED,
+            inLanguage: "en-GB",
+            author: { "@id": `${SITE_URL}/#organization` },
+            publisher: { "@id": `${SITE_URL}/#organization` },
+            about: { "@id": `${SITE_URL}${TOOL}#app` },
+          },
+          breadcrumbJsonLd([
+            { name: "SEO audit", path: TOOL },
+            { name: "Methodology", path: PATH },
+          ]),
+        ]}
+      />
+    </SiteShell>
+  );
+}

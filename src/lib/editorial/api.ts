@@ -11,4 +11,4 @@ export const docTag = (key: string) => `editorial:doc:${key}`;
 export const SITEMAP_TAG = "sitemap";
 export const PLANS_TAG = "plans";
 /** Safety-net revalidation, in seconds; publication events normally refresh the cache at once. */
-export const SAFETY_REVALIDATE_SECONDS = 86400;
+export const SAFETY_REVALIDATE_SECONDS = 3600;

@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { Fragment, type ComponentType } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PLATE_VIEWBOX } from "@/components/home/services/crops";
@@ -37,6 +37,21 @@ const HEADER_VIEWBOX: Record<keyof typeof DIAGRAMS, string> = {
   seo: "16 40 384 240",
 };
 const BACKGROUND = { paper: undefined, raised: "bg-paper-raised", haze: "bg-haze" } as const;
+
+/*
+ * Code-owned sections shown just before a service page's closing block: links to pages that live in
+ * code rather than the content store (the free SEO audit tool), so they can't drift from the routes.
+ */
+const TOOL_SECTIONS: Record<string, { title: string; intro: string; links: { href: string; title: string; reason: string }[] }> = {
+  "/services/seo": {
+    title: "Check a page yourself",
+    intro: "Our free SEO audit tool reads a page the way a crawler does and explains what it finds. No sign-up.",
+    links: [
+      { href: "/tools/seo-audit", title: "Free SEO audit tool", reason: "Indexing, content, speed, structured data, and whether search engines and AI assistants are allowed in." },
+      { href: "/tools/seo-audit/methodology", title: "How the audit works", reason: "Every check, threshold and scoring weight, with the Google documentation behind it." },
+    ],
+  },
+};
 
 /** The published (or verified-preview) service page at `path`, or a 404. */
 async function servicePage(path: string) {
@@ -165,9 +180,19 @@ export async function ServicePage({ path }: { path: string }) {
 
   return (
     <SiteShell>
-      {page.blocks.map((block, i) => (
-        <Block key={i} block={block} path={path} steps={steps} />
-      ))}
+      {page.blocks.map((block, i) => {
+        const tools = block.type === "closing" ? TOOL_SECTIONS[path] : undefined;
+        return (
+          <Fragment key={i}>
+            {tools ? (
+              <ServiceSection id="tools" title={tools.title} intro={tools.intro}>
+                <LinkList items={tools.links} />
+              </ServiceSection>
+            ) : null}
+            <Block block={block} path={path} steps={steps} />
+          </Fragment>
+        );
+      })}
       {/* Service and BreadcrumbList; no offers (prices live on /pricing or are quoted). */}
       <JsonLdScripts data={serviceJsonLd({ path, name: page.service.name, serviceType: page.service.serviceType, description: page.seo.description })} />
     </SiteShell>

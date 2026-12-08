@@ -96,6 +96,24 @@ export function normaliseTarget(input: unknown): TargetResult {
   return checkUrl(url);
 }
 
+/**
+ * Query parameters that only record where a click came from (campaign tags and ad click IDs). Pages
+ * reached with them are the same page, and their canonical rightly leaves them out. Anything not on
+ * this list is treated as meaningful: a parameter that may choose a different page (?page=2, ?id=7).
+ */
+const TRACKING = /^(utm_[a-z_]+|gclid|gclsrc|gbraid|wbraid|dclid|fbclid|msclkid|ttclid|twclid|li_fat_id|igshid|yclid|mc_cid|mc_eid|_ga|_gl|_hsenc|_hsmi|mkt_tok|srsltid)$/i;
+
+/** The tracking parameters on a URL, in order. */
+export const trackingParams = (url: URL): string[] => [...url.searchParams.keys()].filter((k) => TRACKING.test(k));
+
+/** The URL without tracking parameters (and without a "?" left behind when none remain); other parameters keep their order. */
+export function withoutTracking(url: URL): URL {
+  const clean = new URL(url);
+  for (const key of trackingParams(url)) clean.searchParams.delete(key);
+  if ([...clean.searchParams.keys()].length === 0) clean.search = "";
+  return clean;
+}
+
 /** The same rules for a URL we are about to fetch (each redirect hop, robots.txt, the sitemap). */
 export function checkUrl(url: URL): TargetResult {
   if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, reason: "Only http and https addresses can be audited." };

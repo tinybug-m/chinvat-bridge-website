@@ -1,11 +1,17 @@
+import { crawlerAccess } from "./crawlers";
 import type { ParsedPage } from "./page";
 import { isAllowed, parseRobots, type Robots } from "./robots";
-import type { CategoryKey, Finding, PerformanceReport, RedirectHop, Severity } from "./types";
+import { RETIRED, richResultGaps } from "./schema-rules";
+import type { Blocked, CategoryKey, CrawlerAccess, Finding, PerformanceReport, RedirectHop, Severity } from "./types";
+import { trackingParams, withoutTracking } from "./url";
 
 /*
  * Every check the audit makes, as one pure function from what was fetched to a list of findings.
  * Thresholds follow Google Search Central's guidance where it gives one; elsewhere they are common
- * practice, and the wording says "usually" rather than claiming a rule. Pure, so tests run it directly.
+ * practice, and the wording says "usually" rather than claiming a rule. Severity says how sure we are:
+ * fail is a confirmed problem, warn a recommendation, info an observation, unverified a check we could
+ * not complete. Every id here has an entry on the methodology page (lib/seo-audit/methodology.ts).
+ * Pure, so tests run it directly.
  */
 
 export interface FetchedPage {
@@ -18,17 +24,40 @@ export interface FetchedPage {
   transferBytes: number;
   truncated: boolean;
   ttfbMs: number;
+  /** Bot protection or a refusal answered instead of the page (lib/seo-audit/challenge.ts). */
+  blocked?: Blocked | null;
+}
+
+/**
+ * What a tested link's answer means. Only a missing page (404, 410) or a domain that doesn't exist is a
+ * confirmed broken link; refusals, sign-in walls, rate limits and server errors may be aimed at
+ * automated checks like ours, so they are reported as unverified, never as broken.
+ */
+export type LinkOutcome = "ok" | "broken" | "restricted" | "auth" | "rate-limited" | "unavailable" | "unknown";
+
+export function classifyLink(status: number | null, failure?: string | null, blocked?: boolean): LinkOutcome {
+  if (status === null) return failure === "dns" ? "broken" : "unknown";
+  if (blocked) return "restricted";
+  if (status < 400) return "ok";
+  if (status === 404 || status === 410) return "broken";
+  if (status === 401 || status === 407) return "auth";
+  if (status === 429) return "rate-limited";
+  if (status === 408 || (status >= 500 && status < 600)) return "unavailable";
+  // 403, 451, LinkedIn's 999 and other refusals, plus 400s that servers send to unfamiliar clients.
+  return "restricted";
 }
 
 export interface SiteSignals {
-  robots: { url: string; status: number | null; text: string | null };
-  sitemap: { url: string; status: number | null; kind: "urlset" | "index" | "invalid"; urlCount: number; listsPage: boolean | null; source: "robots" | "default" } | null;
+  /** blocked: bot protection answered instead of robots.txt. */
+  robots: { url: string; status: number | null; text: string | null; blocked?: boolean };
+  /** unreachable: the sitemap answered with a refusal, a challenge or a rate limit, so we can't say whether it exists. */
+  sitemap: { url: string; status: number | null; kind: "urlset" | "index" | "invalid" | "unreachable"; urlCount: number; listsPage: boolean | null; source: "robots" | "default" } | null;
   /** What http:// on the same host does. */
   http: { status: number | null; location: string | null } | null;
   /** The www./bare twin of the host. */
   twin: { host: string; status: number | null; finalUrl: string | null } | null;
-  /** HEAD/GET results for a sample of the page's links. */
-  linkChecks: { url: string; status: number | null; internal: boolean }[];
+  /** Results for a sample of the page's links. */
+  linkChecks: { url: string; status: number | null; internal: boolean; outcome?: LinkOutcome }[];
 }
 
 type Push = (category: CategoryKey, id: string, severity: Severity, weight: number, title: string, detail: string, fix?: string, evidence?: string[], critical?: boolean) => void;
@@ -53,26 +82,6 @@ export function titlePixels(text: string): number {
 const TITLE_MAX_PX = 600;
 
 const HREFLANG = /^(x-default|[a-z]{2,3}(-[a-z]{4})?(-([a-z]{2}|\d{3}))?)$/i;
-
-/** Fields Google needs (or strongly recommends) before a type can earn a rich result. */
-const SCHEMA_REQUIREMENTS: Record<string, string[]> = {
-  Organization: ["name", "url"],
-  WebSite: ["name", "url"],
-  Article: ["headline", "author", "datePublished", "image"],
-  BlogPosting: ["headline", "author", "datePublished", "image"],
-  NewsArticle: ["headline", "author", "datePublished", "image"],
-  Product: ["name", "offers|review|aggregateRating"],
-  BreadcrumbList: ["itemListElement"],
-  FAQPage: ["mainEntity"],
-  LocalBusiness: ["name", "address"],
-  Event: ["name", "startDate", "location"],
-  Recipe: ["name", "image"],
-  JobPosting: ["title", "description", "datePublished", "hiringOrganization"],
-  VideoObject: ["name", "thumbnailUrl", "uploadDate"],
-  Review: ["itemReviewed", "author", "reviewRating"],
-  SoftwareApplication: ["name", "offers|aggregateRating|review"],
-  Course: ["name", "description", "provider"],
-};
 
 /** Every node with an @type in a JSON-LD value (arrays and @graph flattened). */
 export function schemaNodes(value: unknown): Record<string, unknown>[] {
@@ -103,6 +112,14 @@ function parseRobotsDirectives(values: string[]): Set<string> {
   return set;
 }
 
+/** Whether robots.txt was read: "none" when it answered 4xx (not 429), which Google treats as allowing everything. */
+export function robotsState(site: SiteSignals): "read" | "none" | "unknown" {
+  const { status, text, blocked } = site.robots;
+  if (blocked || status === null || status === 429 || status >= 500) return "unknown";
+  if (status >= 400) return "none";
+  return text !== null ? "read" : "unknown";
+}
+
 export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, site: SiteSignals): Finding[] {
   const findings: Finding[] = [];
   const push: Push = (category, id, severity, weight, title, detail, fix, evidence, critical) =>
@@ -113,7 +130,24 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
 
   /* ---------- Indexing ---------- */
 
-  if (fetched.status >= 200 && fetched.status < 300) {
+  const blocked = fetched.blocked ?? null;
+  if (blocked) {
+    const who = blocked.provider ? `${blocked.provider}'s bot protection` : "The server";
+    push(
+      "indexing",
+      "blocked",
+      "unverified",
+      0,
+      blocked.kind === "rate-limited"
+        ? `${who} rate-limited our request (HTTP ${blocked.status}), so we couldn't read the page`
+        : blocked.kind === "challenge"
+          ? `${who} answered with a bot challenge instead of the page`
+          : `${who} refused our request (HTTP ${blocked.status})`,
+      "We only saw a challenge or refusal page, so every check that needs the page's content was skipped and there is no score. This is not proof that search engines are blocked: protection services recognise verified crawlers such as Googlebot and Bingbot by their IP addresses and usually let them through. AI assistants' crawlers, link previews and SEO tools may not be treated the same way.",
+      "Open Google Search Console's URL Inspection and run “Test live URL” to see the page as Googlebot gets it. In your protection service's settings, check which bots are allowed, including the AI crawlers you want to reach you.",
+      blocked.evidence,
+    );
+  } else if (fetched.status >= 200 && fetched.status < 300) {
     push("indexing", "status", "pass", 10, `The page answers ${fetched.status} OK`, "Search engines can fetch it and consider it for their index.");
   } else {
     push(
@@ -144,7 +178,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       `A chain of ${fetched.redirects.length} redirects before the page`,
       "Each hop adds a round trip for visitors and crawlers; Googlebot follows up to ten, but long chains waste crawl and slow the first visit.",
       "Point links and the first redirect straight at the final URL.",
-      [...fetched.redirects.map((h) => `${h.status} ${h.url}`), `200 ${fetched.finalUrl}`],
+      [...fetched.redirects.map((h) => `${h.status} ${h.url}`), `${fetched.status} ${fetched.finalUrl}`],
     );
   }
   const temporary = fetched.redirects.filter((h) => h.status === 302 || h.status === 307);
@@ -152,7 +186,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     push("indexing", "redirect-type", "warn", 2, "Temporary redirects (302/307) on the way", "A temporary redirect tells search engines the old address will return, so the move is not consolidated as quickly as with a permanent one.", "Use 301 or 308 for permanent moves.", temporary.map((h) => `${h.status} ${h.url}`));
   }
 
-  if (!page) {
+  if (!page && !blocked) {
     push(
       "indexing",
       "content-type",
@@ -166,8 +200,11 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     );
   }
 
-  const directives = parseRobotsDirectives([...(page?.robotsMeta ?? []), ...(fetched.headers["x-robots-tag"] ? [fetched.headers["x-robots-tag"]] : [])]);
-  if (directives.has("noindex")) {
+  // A challenge page's own headers (often noindex) describe the challenge, not the page.
+  const directives = blocked ? new Set<string>() : parseRobotsDirectives([...(page?.robotsMeta ?? []), ...(fetched.headers["x-robots-tag"] ? [fetched.headers["x-robots-tag"]] : [])]);
+  if (blocked) {
+    // Nothing to say about indexing directives we couldn't read.
+  } else if (directives.has("noindex")) {
     push(
       "indexing",
       "noindex",
@@ -187,8 +224,10 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   }
 
   let robots: Robots | null = null;
-  if (site.robots.status === null) {
-    push("indexing", "robots", "warn", 5, "robots.txt could not be fetched", "We could not reach robots.txt, so we cannot say whether crawlers are allowed in.", "Check that /robots.txt answers quickly with 200 (or 404 when you have none).", [site.robots.url]);
+  if (site.robots.blocked || site.robots.status === 429) {
+    push("indexing", "robots", "unverified", 0, "robots.txt answered our request with bot protection or a rate limit", "We couldn't read the rules crawlers get, so crawler permissions are unknown. Verified search crawlers are usually let through.", "Check robots.txt in Google Search Console's robots.txt report.", [site.robots.url]);
+  } else if (site.robots.status === null) {
+    push("indexing", "robots", "unverified", 0, "robots.txt didn't answer in time", "We couldn't reach robots.txt, so we can't say whether crawlers are allowed in. If it is slow or failing for Google too, Google crawls less until it answers.", "Check that /robots.txt answers quickly with 200 (or 404 when you have none).", [site.robots.url]);
   } else if (site.robots.status >= 500) {
     push(
       "indexing",
@@ -202,7 +241,16 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       true,
     );
   } else if (site.robots.status >= 400) {
-    push("indexing", "robots", "info", 0, "No robots.txt", "Without one, crawlers may fetch everything. That is fine, but a robots.txt is also where you point crawlers at your sitemap.", "Add a /robots.txt with a Sitemap: line.", [site.robots.url]);
+    push(
+      "indexing",
+      "robots",
+      "info",
+      0,
+      site.robots.status === 404 || site.robots.status === 410 ? "No robots.txt" : `robots.txt answers ${site.robots.status}`,
+      "Google treats a robots.txt that answers with a 4xx error (other than 429) as if there were none: every crawler may fetch everything. That is fine, but a robots.txt is also where you point crawlers at your sitemap.",
+      "Add a /robots.txt with a Sitemap: line.",
+      [site.robots.url],
+    );
   } else if (site.robots.text !== null) {
     robots = parseRobots(site.robots.text);
     const pathWithQuery = url.pathname + url.search;
@@ -224,50 +272,56 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     }
     const bing = isAllowed(robots, "bingbot", pathWithQuery);
     if (google.allowed && !bing.allowed) {
-      push("indexing", "robots-bing", "warn", 3, "robots.txt blocks Bing from this page", "Bing also powers results in other search engines and in several AI assistants.", "Check the rules in the Bingbot group.", [bing.rule ?? ""]);
+      push("indexing", "robots-bing", "warn", 3, "robots.txt blocks Bing from this page", "Bingbot can't crawl the page, so Bing can't show it fully in its results.", "Check the rules in the Bingbot group.", [bing.rule ?? ""]);
     }
   }
 
   if (site.sitemap && site.sitemap.kind !== "invalid" && site.sitemap.status !== null && site.sitemap.status < 300) {
     const what = site.sitemap.kind === "index" ? `a sitemap index of ${plural(site.sitemap.urlCount, "sitemap")}` : `${plural(site.sitemap.urlCount, "URL")}`;
-    push("indexing", "sitemap", "pass", 5, `XML sitemap found (${what})`, site.sitemap.source === "robots" ? "It is declared in robots.txt, where every crawler can find it." : "Found at the default location.", undefined, [site.sitemap.url]);
+    push("indexing", "sitemap", "pass", 2, `XML sitemap found (${what})`, site.sitemap.source === "robots" ? "It is declared in robots.txt, where every crawler can find it." : "Found at the default location.", undefined, [site.sitemap.url]);
     if (site.sitemap.source === "default") {
       push("indexing", "sitemap-robots", "warn", 2, "The sitemap is not declared in robots.txt", "Search engines you have not submitted it to find it fastest from a Sitemap: line in robots.txt.", `Add “Sitemap: ${site.sitemap.url}” to robots.txt.`);
     }
     if (site.sitemap.listsPage === false) {
       push("indexing", "sitemap-page", "info", 0, "This page is not in the sitemap", "That is fine for pages you don't want found; for important pages, listing them helps search engines notice changes.", "List every indexable page you care about in the sitemap.");
     }
+  } else if (site.sitemap && site.sitemap.kind === "unreachable") {
+    push("indexing", "sitemap", "unverified", 0, `The sitemap refused our request (HTTP ${site.sitemap.status})`, "Bot protection or a rate limit answered instead, so we can't say whether it exists or is valid.", "Check its status in Google Search Console's Sitemaps report.", [site.sitemap.url]);
   } else if (site.sitemap && site.sitemap.kind === "invalid") {
-    push("indexing", "sitemap", "fail", 5, "The sitemap is not valid XML", "Search engines ignore a sitemap they cannot parse.", "Generate the sitemap with your CMS or framework and check it against the sitemap protocol.", [site.sitemap.url]);
+    push("indexing", "sitemap", "fail", 2, "The sitemap is not valid XML", "Search engines ignore a sitemap they cannot parse.", "Generate the sitemap with your CMS or framework and check it against the sitemap protocol.", [site.sitemap.url]);
   } else {
-    push("indexing", "sitemap", "warn", 5, "No XML sitemap found", "Without one, search engines find pages only by following links, which is slower for new and deep pages.", "Publish /sitemap.xml and declare it in robots.txt.");
+    push("indexing", "sitemap", "warn", 2, "No XML sitemap found", "Without one, search engines find pages only by following links, which is slower for new and deep pages. Google says a small site whose pages all link to each other may not need one.", "Publish /sitemap.xml and declare it in robots.txt.");
   }
 
   if (page) {
     const canonicals = page.canonicals.filter(Boolean);
     const headerCanonical = /<([^>]+)>\s*;\s*rel="?canonical"?/i.exec(fetched.headers.link ?? "")?.[1];
     if (headerCanonical) canonicals.push(headerCanonical);
+    const tracking = trackingParams(url);
+    const clean = withoutTracking(url);
     if (canonicals.length === 0) {
-      push("indexing", "canonical", "warn", 6, "No canonical URL", "A canonical tag tells search engines which address is the original when the same page is reachable at several (tracking parameters, www, trailing slashes).", `Add <link rel="canonical" href="${fetched.finalUrl}"> to the head.`);
+      push("indexing", "canonical", "warn", 4, "No canonical URL", "Without one, Google chooses which address is the original when the same page is reachable at several (tracking parameters, www, trailing slashes). Declaring it removes the guesswork.", `Add <link rel="canonical" href="${clean.href}"> to the head.`);
     } else {
       const resolved = [...new Set(canonicals.map((c) => { try { const u = new URL(c, url); u.hash = ""; return u.href; } catch { return c; } }))];
       if (resolved.length > 1) {
-        push("indexing", "canonical", "fail", 6, "Conflicting canonical URLs", "When a page names more than one canonical, search engines ignore them all.", "Keep exactly one canonical.", resolved);
+        push("indexing", "canonical", "fail", 4, "Conflicting canonical URLs", "When a page names more than one canonical, search engines ignore them all.", "Keep exactly one canonical.", resolved);
       } else if (resolved[0] === url.href) {
-        push("indexing", "canonical", "pass", 6, "The canonical URL points to this page", "Search engines are told this address is the original.", undefined, resolved);
+        push("indexing", "canonical", "pass", 4, "The canonical URL points to this page", "Search engines are told this address is the original.", undefined, resolved);
+      } else if (tracking.length > 0 && resolved[0] === clean.href) {
+        push("indexing", "canonical", "pass", 4, "The canonical URL points to this page without its tracking parameters", `The address you entered carries ${tracking.join(", ")}, which only records where a click came from. Pointing the canonical at the clean address is right: search engines index one version.`, undefined, resolved);
       } else {
         const target = new URL(resolved[0]);
-        const trivial = target.hostname.replace(/^www\./, "") === url.hostname.replace(/^www\./, "") && target.pathname.replace(/\/$/, "") === url.pathname.replace(/\/$/, "") && target.search === url.search;
+        const trivial = target.hostname.replace(/^www\./, "") === url.hostname.replace(/^www\./, "") && target.pathname.replace(/\/$/, "") === url.pathname.replace(/\/$/, "") && withoutTracking(target).search === clean.search;
         push(
           "indexing",
           "canonical",
           "warn",
-          6,
+          4,
           trivial ? "The canonical URL differs slightly from this address" : "The canonical URL points to a different page",
           trivial
             ? "Protocol, www or a trailing slash differ. Search engines get mixed signals about which version to index."
             : "This page asks to be treated as a copy of another page, so the other one will be indexed instead. That is right for duplicates and wrong for original pages.",
-          trivial ? "Make the canonical match the exact final URL of the page." : "If this page is original, point the canonical to itself.",
+          trivial ? "Make the canonical match the exact final URL of the page." : "If this page is original, point the canonical to its own address.",
           [resolved[0]],
         );
       }
@@ -278,7 +332,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
 
     if (page.hreflang.length > 0) {
       const invalid = page.hreflang.filter((h) => !HREFLANG.test(h.lang));
-      const self = page.hreflang.some((h) => { try { return new URL(h.href, url).href === url.href; } catch { return false; } });
+      const self = page.hreflang.some((h) => { try { return [url.href, clean.href].includes(new URL(h.href, url).href); } catch { return false; } });
       const problems = [
         ...invalid.map((h) => `Invalid code “${h.lang}”`),
         ...(self ? [] : ["No entry for this page itself"]),
@@ -292,45 +346,148 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     }
   }
 
+  if (page && !blocked && fetched.status >= 200 && fetched.status < 300) {
+    const errorish = /\b(404|page not found|not found|no longer (?:exists|available)|doesn['’]t exist|does not exist)\b/i;
+    const said = [page.titles[0] ?? "", ...page.headings.filter((h) => h.level === 1).map((h) => h.text)].filter((t) => errorish.test(t));
+    if (said.length > 0 && page.wordCount < 400) {
+      push(
+        "indexing",
+        "soft-404",
+        "warn",
+        0,
+        "This looks like an error page that answers 200 OK (a soft 404)",
+        "The title or main heading says the page wasn't found, yet the server says all is well. Google reports such pages as soft 404s and keeps them out of results; if the page is real, ignore this.",
+        "Make missing pages answer 404 (or 410), or redirect them to their replacement.",
+        said,
+      );
+    }
+  }
+
+  /* ---------- Search engines and AI assistants (reported, never scored) ---------- */
+
+  if (page && !blocked) {
+    const limit = [...directives].map((d) => /^max-snippet\s*:\s*(-?\d+)$/.exec(d)?.[1]).find((v) => v !== undefined);
+    const maxSnippet = limit === undefined ? null : Number(limit);
+    const snippetEvidence = [...(page.robotsMeta ?? []).filter((v) => /snippet/i.test(v)).map((v) => `<meta name="robots" content="${v}">`), ...(/snippet/i.test(fetched.headers["x-robots-tag"] ?? "") ? [`X-Robots-Tag: ${fetched.headers["x-robots-tag"]}`] : [])];
+    if (directives.has("nosnippet") || maxSnippet === 0) {
+      push(
+        "access",
+        "nosnippet",
+        "warn",
+        0,
+        "The page asks for no snippet (nosnippet)",
+        "Google shows no text snippet for it and doesn't use its content as direct input for AI Overviews or AI Mode. Apple doesn't use it as context for answers in Siri and Safari. Other AI assistants set their own rules.",
+        "Remove nosnippet unless you mean to keep the page's text out of results. To hide only part of a page, wrap that part in data-nosnippet.",
+        snippetEvidence,
+      );
+    } else if (maxSnippet !== null && maxSnippet > 0) {
+      push(
+        "access",
+        "max-snippet",
+        maxSnippet < 50 ? "warn" : "info",
+        0,
+        `Snippets are limited to ${plural(maxSnippet, "character")} (max-snippet)`,
+        "Google quotes at most this much of the page's text in results, and the same limit applies to what AI Overviews and AI Mode may use directly. Other AI assistants set their own rules.",
+        "A limit this short keeps most of the text out of results. Raise it, or use max-snippet:-1 for no limit, unless the limit is deliberate.",
+        snippetEvidence,
+      );
+    } else {
+      push("access", "snippets", "pass", 0, "No snippet limits", "Search engines may quote the page's text in results, and Google may use it in AI Overviews and AI Mode.");
+    }
+    const honoured = new Set(["span", "div", "section"]);
+    const valid = page.dataNosnippet.filter((tag) => honoured.has(tag));
+    const ignored = page.dataNosnippet.filter((tag) => !honoured.has(tag));
+    if (ignored.length > 0) {
+      push("access", "data-nosnippet-invalid", "warn", 0, `data-nosnippet on ${plural(ignored.length, "element")} Google ignores it on`, "Google honours data-nosnippet only on span, div and section elements, so this text can still appear in snippets.", "Move the attribute to a span, div or section that wraps the text.", take([...new Set(ignored)].map((t) => `<${t} data-nosnippet>`)));
+    }
+    if (valid.length > 0) {
+      push("access", "data-nosnippet", "info", 0, `${plural(valid.length, "part")} of the page kept out of snippets (data-nosnippet)`, "Google won't quote text inside these elements in results or use it as direct input for AI Overviews and AI Mode. Other AI assistants may still read it.");
+    }
+  }
+
+  const state = robotsState(site);
+  const access = crawlerAccess(robots, state, url.pathname + url.search).filter((c) => c.token !== "Googlebot" && c.token !== "Bingbot");
+  const named = (list: CrawlerAccess[]) => list.map((c) => `${c.token} (${c.provider}): ${c.purpose}${c.rule ? `, ${c.rule}` : ""}`);
+  if (state === "unknown") {
+    push("access", "ai-crawlers", "unverified", 0, "AI assistants' crawler permissions are unknown", "We couldn't read robots.txt, so we can't say which AI crawlers it allows.");
+  } else if (state === "none") {
+    push("access", "ai-crawlers", "pass", 0, "No robots.txt, so every crawler is allowed", "Permission isn't proof of access: a firewall or bot protection can still turn crawlers away, and only the crawler itself can see that.");
+  } else {
+    const search = access.filter((c) => c.role === "search" && c.robots === "blocked");
+    if (search.length > 0) {
+      push(
+        "access",
+        "ai-crawlers",
+        "warn",
+        0,
+        `robots.txt blocks ${plural(search.length, "AI search crawler")} from this page`,
+        "These crawlers find the pages their assistants show and cite. OpenAI, for example, says sites that block OAI-SearchBot aren't shown in ChatGPT search answers. If that's deliberate, nothing needs to change.",
+        "Remove the rule, or add an Allow group for the crawlers you want to reach you.",
+        named(search),
+      );
+    } else {
+      push("access", "ai-crawlers", "pass", 0, "robots.txt lets AI assistants' search crawlers in", "ChatGPT, Claude, Perplexity and Apple's search crawlers may fetch this page. Permission isn't proof of access: a firewall or bot protection can still turn them away, and only the crawler itself can see that.");
+    }
+    const user = access.filter((c) => c.role === "user" && c.robots === "blocked");
+    if (user.length > 0) {
+      push("access", "ai-user-fetchers", "info", 0, `robots.txt blocks ${plural(user.length, "fetcher")} AI assistants use when someone asks about a page`, "These fetch a page only when a person asks an assistant about it. OpenAI and Perplexity say theirs may not follow robots.txt, because a person asked.", undefined, named(user));
+    }
+    const training = access.filter((c) => c.role === "training" && c.robots === "blocked");
+    if (training.length > 0) {
+      push("access", "ai-training", "info", 0, `robots.txt opts out of AI training for ${plural(training.length, "crawler")}`, "That's a legitimate choice. It doesn't remove the site from search or AI search results: each provider controls training and search with separate crawlers.", undefined, named(training));
+    }
+  }
+
   /* ---------- Content ---------- */
 
   if (page) {
+    // Presence is scored; length is a note: Google sets no title or description length, it only truncates.
     const [title] = page.titles;
+    const placeholder = /^(home|homepage|untitled|index|welcome|new page|document|my site|default)$/i;
     if (!title) {
-      push("content", "title", "fail", 10, "The page has no title", "The title is the headline of your search result and one of the strongest signals of what the page is about.", "Add a unique <title> of roughly 30–60 characters (under about 600 px) that leads with what the page offers.");
-    } else if (title.length < 30) {
-      push("content", "title", "warn", 10, `The title is short (${title.length} characters)`, "Short titles waste the space search results give you and often lack the words people search for.", "Aim for about 30–60 characters: the page's subject, then your brand.", [title]);
-    } else if (titlePixels(title) > TITLE_MAX_PX) {
-      push("content", "title", "warn", 10, `The title is likely cut off in results (${title.length} characters, about ${titlePixels(title)} px)`, `Google cuts desktop titles at about ${TITLE_MAX_PX} pixels, so the end may not show.`, "Put the important words first and trim the title until it fits.", [title]);
+      push("content", "title", "fail", 10, "The page has no title", "The title is the headline of your search result and one of the strongest signals of what the page is about.", "Add a unique <title> that leads with what the page offers, then your brand.");
+    } else if (placeholder.test(title.trim())) {
+      push("content", "title", "warn", 10, `The title is a placeholder (“${title}”)`, "A generic title says nothing about the page, so Google often rewrites it and searchers can't tell your result apart.", "Name the page's subject first, then your brand.", [title]);
     } else {
-      push("content", "title", "pass", 10, `The title is a good length (${title.length} characters, about ${titlePixels(title)} px)`, `Long enough to describe the page, short enough to show in full (Google allows about ${TITLE_MAX_PX} px).`, undefined, [title]);
+      push("content", "title", "pass", 10, "The page has a title", "It can serve as the headline of the page's search result.", undefined, [title]);
     }
-    if (page.titles.length > 1) push("content", "title-multiple", "warn", 3, `The page has ${page.titles.length} title tags`, "Browsers and search engines use only one, and which one is not guaranteed.", "Keep a single <title> in the head.", page.titles);
+    if (title) {
+      const px = titlePixels(title);
+      if (px > TITLE_MAX_PX) {
+        push("content", "title-length", "info", 0, `The title is likely cut off in results (${title.length} characters, about ${px} px)`, `Google sets no length limit, but it truncates desktop titles at about ${TITLE_MAX_PX} pixels, so the end may not show.`, "Put the important words first so a cut doesn't lose them.", [title]);
+      } else if (title.length < 30) {
+        push("content", "title-length", "info", 0, `The title is short (${title.length} characters)`, "That's fine if it names the page clearly. Short titles sometimes leave out words people search for.", "Consider adding what the page offers, then your brand.", [title]);
+      } else {
+        push("content", "title-length", "pass", 0, `The title shows in full (${title.length} characters, about ${px} px)`, `Google truncates desktop titles at about ${TITLE_MAX_PX} px.`);
+      }
+    }
+    if (page.titles.length > 1) push("content", "title-multiple", "warn", 2, `The page has ${page.titles.length} title tags`, "Browsers and search engines use only one, and which one is not guaranteed.", "Keep a single <title> in the head.", page.titles);
 
     const [description] = page.descriptions;
     if (!description) {
-      push("content", "description", "warn", 6, "No meta description", "Without one, search engines write the snippet from the page text, which may not sell the click.", "Write a unique description of about 70–160 characters that says what the visitor gets.");
-    } else if (description.length < 70) {
-      push("content", "description", "warn", 6, `The meta description is short (${description.length} characters)`, "There is room to say more about why someone should click.", "Aim for about 70–160 characters.", [description]);
-    } else if (description.length > 160) {
-      push("content", "description", "warn", 6, `The meta description is long (${description.length} characters)`, "Search results usually cut snippets at about 160 characters on desktop, less on mobile.", "Keep the important part within the first 150 characters.", [description]);
+      push("content", "description", "warn", 3, "No meta description", "Google writes the snippet from the page text when there is none, which may not say why someone should click. A description is a suggestion Google may still rewrite.", "Write a short, unique description that says what the visitor gets.");
     } else {
-      push("content", "description", "pass", 6, `The meta description is a good length (${description.length} characters)`, "Search engines may use it as your snippet.", undefined, [description]);
+      push("content", "description", "pass", 3, "The page has a meta description", "Search engines may use it as the snippet under your title.", undefined, [description]);
+      if (description.length > 160) {
+        push("content", "description-length", "info", 0, `The meta description is long (${description.length} characters)`, "Google sets no length limit, but snippets are usually cut at about 160 characters on desktop and less on mobile.", "Keep the important part in the first 150 characters.", [description]);
+      } else if (description.length < 70) {
+        push("content", "description-length", "info", 0, `The meta description is short (${description.length} characters)`, "There may be room to say more about why someone should click.");
+      }
     }
-    if (page.descriptions.length > 1) push("content", "description-multiple", "warn", 2, `The page has ${page.descriptions.length} meta descriptions`, "Only one is used.", "Keep a single meta description.");
+    if (page.descriptions.length > 1) push("content", "description-multiple", "warn", 1, `The page has ${page.descriptions.length} meta descriptions`, "Only one is used.", "Keep a single meta description.");
     if (title && description && title.toLowerCase() === description.toLowerCase()) {
-      push("content", "description-duplicate", "warn", 2, "The description repeats the title", "The snippet adds nothing to the headline above it.", "Write the description as the reason to click.");
+      push("content", "description-duplicate", "info", 0, "The description repeats the title", "The snippet adds nothing to the headline above it.", "Write the description as the reason to click.");
     }
 
     const h1s = page.headings.filter((h) => h.level === 1);
     if (h1s.length === 0) {
-      push("content", "h1", "fail", 7, "No H1 heading", "The main heading tells readers and search engines what the page is about.", "Give the page one H1 that states its subject.");
+      push("content", "h1", "warn", 4, "No H1 heading", "A main heading tells readers and search engines what the page is about. Google doesn't require one, but it is the clearest way to say it.", "Give the page one H1 that states its subject.");
     } else if (h1s.every((h) => !h.text)) {
-      push("content", "h1", "fail", 7, "The H1 heading is empty", "An empty heading (often an image or logo with no text) says nothing about the page.", "Put the page's subject in the H1 as text.");
+      push("content", "h1", "warn", 4, "The H1 heading is empty", "An empty heading (often an image or logo with no text) says nothing about the page.", "Put the page's subject in the H1 as text.");
     } else if (h1s.length > 1) {
-      push("content", "h1", "warn", 7, `${h1s.length} H1 headings`, "Several H1s are allowed, but one clear main heading makes the page's subject unambiguous.", "Keep one H1 and make the others H2.", h1s.map((h) => h.text));
+      push("content", "h1", "pass", 4, `${h1s.length} H1 headings`, "Google says several H1s are fine. One clear main heading still makes the page's subject easiest to read.", undefined, h1s.map((h) => h.text));
     } else {
-      push("content", "h1", "pass", 7, "One H1 heading", "The page has a single, clear main heading.", undefined, [h1s[0].text]);
+      push("content", "h1", "pass", 4, "One H1 heading", "The page has a single, clear main heading.", undefined, [h1s[0].text]);
     }
 
     const skips: string[] = [];
@@ -339,17 +496,18 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       return h.level;
     }, 0);
     if (skips.length > 0) {
-      push("content", "heading-order", "warn", 3, "Heading levels are skipped", "Jumping from H2 to H4 breaks the outline screen readers and search engines read the page by.", "Step down one level at a time; style headings with CSS, not by level.", take(skips));
+      push("content", "heading-order", "info", 0, "Heading levels are skipped", "Screen reader users navigate by the heading outline, and a jump from H2 to H4 suggests a missing section. Search engines don't need a perfect outline.", "Step down one level at a time; style headings with CSS, not by level.", take(skips));
     } else if (page.headings.length > 1) {
-      push("content", "heading-order", "pass", 3, "Headings form a clean outline", `${plural(page.headings.length, "heading")}, no levels skipped.`);
+      push("content", "heading-order", "pass", 0, "Headings form a clean outline", `${plural(page.headings.length, "heading")}, no levels skipped.`);
     }
 
+    // Google ranks no word count; the count is context, and JavaScript-only content is caught under Technical.
     if (page.wordCount < 100) {
-      push("content", "words", "warn", 6, `Very little text in the HTML (${plural(page.wordCount, "word")})`, "There is little for search engines to understand the page from. If the text appears after JavaScript runs, see the rendering note under Technical.", "Make sure the page's main content is in the HTML and says what visitors need to know.");
+      push("content", "words", "info", 0, `Very little text in the HTML (${plural(page.wordCount, "word")})`, "There is little for search engines to understand the page from. If the text appears after JavaScript runs, see the rendering note under Technical.", "Make sure the page's main content is in the HTML and says what visitors need to know.");
     } else if (page.wordCount < 300) {
-      push("content", "words", "warn", 6, `Thin content (${plural(page.wordCount, "word")})`, "There is no word count Google ranks by, but pages this short often don't answer the searcher's question fully.", "Cover the topic as fully as a visitor would need.");
+      push("content", "words", "info", 0, `${plural(page.wordCount, "word")} of text`, "There is no word count Google ranks by. Short is fine when the page answers what its visitors came for.");
     } else {
-      push("content", "words", "pass", 6, `${page.wordCount.toLocaleString("en-GB")} words of text`, "Enough content for search engines to understand the page.");
+      push("content", "words", "pass", 0, `${page.wordCount.toLocaleString("en-GB")} words of text`, "Plenty for search engines to understand the page from.");
     }
 
     if (!page.lang) {
@@ -367,7 +525,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   /* ---------- Technical ---------- */
 
   if (url.protocol === "https:") {
-    push("technical", "https", "pass", 8, "Served over HTTPS", "HTTPS is a confirmed ranking signal and browsers flag pages without it as not secure.");
+    push("technical", "https", "pass", 8, "Served over HTTPS", "Google uses HTTPS as a (light) ranking signal, and browsers flag pages without it as not secure.");
   } else {
     push("technical", "https", "fail", 8, "Not served over HTTPS", "Browsers mark the page “Not secure” and Google prefers HTTPS versions of pages.", "Install a TLS certificate and redirect every http:// address to https:// with a 301.");
   }
@@ -387,14 +545,18 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       push("technical", "www", "warn", 4, `${site.twin.host} and ${url.host} both serve the site`, "With and without www are treated as different sites; serving both splits links and can create duplicates.", `Redirect ${site.twin.host} to ${url.host} with a 301 (or the other way round, consistently).`);
     }
   }
+  // Below here the response's own headers and timing are about the challenge when bot protection answered.
   const hsts = fetched.headers["strict-transport-security"];
-  if (url.protocol === "https:") {
-    if (hsts && /max-age=\d+/i.test(hsts)) push("technical", "hsts", "pass", 1, "HSTS is enabled", "Browsers go straight to https for this site.", undefined, [hsts]);
-    else push("technical", "hsts", "warn", 1, "No HSTS header", "Strict-Transport-Security makes browsers skip the insecure first request on return visits.", "Send Strict-Transport-Security: max-age=31536000 once every subdomain works over HTTPS.");
+  if (url.protocol === "https:" && !blocked) {
+    // Security, not search: noted, never scored.
+    if (hsts && /max-age=\d+/i.test(hsts)) push("technical", "hsts", "pass", 0, "HSTS is enabled", "Browsers go straight to https for this site.", undefined, [hsts]);
+    else push("technical", "hsts", "info", 0, "No HSTS header", "Strict-Transport-Security makes browsers skip the insecure first request on return visits.", "Send Strict-Transport-Security: max-age=31536000 once every subdomain works over HTTPS.");
   }
 
   const cacheHit = [fetched.headers["x-vercel-cache"], fetched.headers["cf-cache-status"], fetched.headers["x-cache"], fetched.headers["x-nextjs-cache"]].some((v) => /\bHIT\b/i.test(v ?? ""));
-  if (fetched.ttfbMs >= 800 && cacheHit) {
+  if (blocked) {
+    // The challenge's timing says nothing about the page.
+  } else if (fetched.ttfbMs >= 800 && cacheHit) {
     push("technical", "ttfb", "pass", 6, `Served from a CDN cache (first byte in ${(fetched.ttfbMs / 1000).toFixed(1)} s from our server)`, "The page came straight from a cache, so the wait we measured is the distance between our server and the nearest cache, not your server's work. Visitors near a cache location get it much faster.");
   } else if (fetched.ttfbMs < 800) {
     push("technical", "ttfb", "pass", 6, `The server answered in ${fetched.ttfbMs} ms`, "Time to first byte from our server; under 0.8 s is what web.dev calls good.");
@@ -409,7 +571,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     if (encoding && /gzip|br|zstd|deflate/i.test(encoding)) push("technical", "compression", "pass", 3, `HTML is compressed (${encoding})`, `${(fetched.transferBytes / 1024).toFixed(0)} KB over the wire for ${(fetched.htmlBytes / 1024).toFixed(0)} KB of HTML.`);
     else push("technical", "compression", "warn", 3, "HTML is sent uncompressed", "Compression usually cuts HTML to a quarter of its size, which speeds up every visit.", "Turn on Brotli or gzip on the server or CDN.");
   }
-  if (fetched.htmlBytes > 1_000_000) {
+  if (fetched.htmlBytes > 1_000_000 && !blocked) {
     push("technical", "html-size", "warn", 3, `The HTML is large (${(fetched.htmlBytes / 1_000_000).toFixed(1)} MB)`, "Heavy HTML is slow to download and parse, especially on phones, and crawlers stop reading very large files.", "Move inline data, SVG and styles out of the HTML; paginate long lists.");
   }
 
@@ -465,16 +627,31 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       if (insecure.length > 0) push("links", "insecure-internal", "warn", 2, `${plural(insecure.length, "internal link")} to http://`, "Each one costs a redirect and leaks the insecure version.", "Link to https:// addresses (or relative paths).", take(insecure as string[]));
     }
 
-    const broken = site.linkChecks.filter((c) => c.status !== null && c.status >= 400);
-    const unreachable = site.linkChecks.filter((c) => c.status === null);
+    const outcome = (c: SiteSignals["linkChecks"][number]) => c.outcome ?? classifyLink(c.status);
+    const broken = site.linkChecks.filter((c) => outcome(c) === "broken");
+    const checked = site.linkChecks.filter((c) => outcome(c) === "ok" || outcome(c) === "broken");
+    const unconfirmed = site.linkChecks.filter((c) => outcome(c) !== "ok" && outcome(c) !== "broken");
+    const describe = (c: SiteSignals["linkChecks"][number]) => {
+      const why = { restricted: "access refused", auth: "sign-in required", "rate-limited": "rate-limited", unavailable: "server error", unknown: "no answer in time", ok: "", broken: "" }[outcome(c)];
+      return `${c.status ?? "—"} ${c.url} (${why})`;
+    };
     if (site.linkChecks.length > 0) {
       if (broken.length > 0) {
-        push("links", "broken", "fail", 7, `${plural(broken.length, "broken link")} among the ${site.linkChecks.length} we tested`, "Links to missing pages frustrate visitors and waste crawl.", "Fix the links or redirect the missing pages to their replacements.", take(broken.map((b) => `${b.status} ${b.url}`), 10));
-      } else {
-        push("links", "broken", "pass", 7, `No broken links among the ${site.linkChecks.length} we tested`, "Every sampled link answered without an error.");
+        push("links", "broken", "fail", 7, `${plural(broken.length, "broken link")} among the ${site.linkChecks.length} we tested`, "These point to pages that don't exist (404 or 410) or to a domain that doesn't resolve. Broken links frustrate visitors and waste crawl.", "Fix the links or redirect the missing pages to their replacements.", take(broken.map((b) => `${b.status ?? "No such domain"} ${b.url}`), 10));
+      } else if (checked.length > 0) {
+        push("links", "broken", "pass", 7, `No broken links among the ${plural(checked.length, "link")} we could check`, "Every link that answered pointed to a page that exists.");
       }
-      if (unreachable.length > 0) {
-        push("links", "unreachable", "info", 0, `${plural(unreachable.length, "link")} did not answer in time`, "These may be slow, block automated checks, or be down. Worth a manual click.", undefined, take(unreachable.map((u) => u.url)));
+      if (unconfirmed.length > 0) {
+        push(
+          "links",
+          "links-unverified",
+          "unverified",
+          0,
+          `${plural(unconfirmed.length, "link")} we couldn't check`,
+          "These refused automated checks, need a sign-in, rate-limited us, had a server error or didn't answer in time. That is common for login pages and social networks and doesn't mean they are broken. Worth a manual click.",
+          undefined,
+          take(unconfirmed.map(describe), 10),
+        );
       }
     }
   }
@@ -484,7 +661,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   if (page && page.images.length > 0) {
     const missingAlt = page.images.filter((i) => i.alt === null);
     if (missingAlt.length > 0) {
-      push("images", "alt", missingAlt.length / page.images.length > 0.25 ? "fail" : "warn", 8, `${plural(missingAlt.length, "image")} of ${page.images.length} without alt text`, "Alt text is how search engines and screen readers understand images; it also helps images rank in image search.", "Describe each meaningful image in its alt; give decorative images alt=\"\".", take(missingAlt.map((i) => i.src || "(no src)")));
+      push("images", "alt", "warn", 8, `${plural(missingAlt.length, "image")} of ${page.images.length} without alt text`, "Alt text is how search engines and screen readers understand images; it also helps images rank in image search.", "Describe each meaningful image in its alt; give decorative images alt=\"\".", take(missingAlt.map((i) => i.src || "(no src)")));
     } else {
       push("images", "alt", "pass", 8, `All ${plural(page.images.length, "image")} have alt attributes`, "Search engines and screen readers can tell what they show.");
     }
@@ -514,27 +691,43 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     }
     const nodes = page.jsonLd.flatMap((j) => schemaNodes(j.value));
     const types = [...new Set([...nodes.flatMap(typesOf), ...page.microdataTypes])];
-    if (types.length === 0 && invalid.length === 0) {
-      push("structured", "schema", "warn", 6, "No structured data", "Schema.org markup helps search engines understand who you are and what the page is, and is needed for rich results (breadcrumbs, products, articles, events).", "Add JSON-LD: Organization and WebSite on the homepage, plus the type that fits each page (Article, Product, Service, BreadcrumbList).");
-    } else if (types.length > 0) {
-      push("structured", "schema", "pass", 6, `Structured data found: ${types.join(", ")}`, "Search engines can read what the page describes.");
+    const noContext = page.jsonLd
+      .filter((j) => !j.error)
+      .flatMap((j) => (Array.isArray(j.value) ? j.value : [j.value]))
+      .filter((v): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !JSON.stringify((v as Record<string, unknown>)["@context"] ?? "").includes("schema.org"));
+    if (noContext.length > 0) {
+      push("structured", "jsonld-context", "warn", 3, `${plural(noContext.length, "JSON-LD block")} without a schema.org @context`, "Without \"@context\": \"https://schema.org\" the properties don't refer to schema.org's vocabulary, so search engines can't interpret them.", "Add \"@context\": \"https://schema.org\" to the top of each JSON-LD block.", take(noContext.map((v) => String(v["@type"] ?? "(no @type)"))));
     }
-    const gaps: string[] = [];
+    if (types.length === 0 && invalid.length === 0) {
+      push("structured", "schema", "warn", 4, "No structured data", "Structured data isn't a ranking factor, but it tells search engines plainly what the page is and who is behind it, and it is how pages qualify for rich results (breadcrumbs, products, events, recipes).", "Add JSON-LD: Organization on the homepage, plus the type that fits each page (Article, Product, BreadcrumbList).");
+    } else if (types.length > 0) {
+      push("structured", "schema", "pass", 4, `Structured data found: ${types.join(", ")}`, "Search engines can read what the page describes.");
+    }
+
+    // Eligibility for Google's rich results (lib/seo-audit/schema-rules.ts), JSON-LD only.
+    const ineligible: string[] = [];
+    const thin: string[] = [];
+    let judged = 0;
     for (const node of nodes) {
       for (const type of typesOf(node)) {
-        const required = SCHEMA_REQUIREMENTS[type];
-        if (!required) continue;
-        const missing = required.filter((field) => !field.split("|").some((f) => node[f] !== undefined && node[f] !== null && node[f] !== ""));
-        if (missing.length > 0) gaps.push(`${type}: missing ${missing.map((m) => m.replace(/\|/g, " or ")).join(", ")}`);
+        const gaps = richResultGaps(type, node);
+        if (!gaps) continue;
+        judged += 1;
+        if (gaps.missingRequired.length > 0) ineligible.push(`${type} (${gaps.rule.feature}): needs ${gaps.missingRequired.join(", ")}`);
+        else if (gaps.missingRecommended.length > 0) thin.push(`${type}: could add ${gaps.missingRecommended.join(", ")}`);
       }
     }
-    if (gaps.length > 0) {
-      push("structured", "schema-fields", "warn", 4, "Structured data is missing key properties", "Types without their required properties are not eligible for rich results.", "Add the missing properties; check with Google's Rich Results Test.", take(gaps));
-    } else if (nodes.length > 0) {
-      push("structured", "schema-fields", "pass", 4, "Structured data has its key properties", "Every recognised type carries the properties rich results need.");
+    if (ineligible.length > 0) {
+      push("structured", "schema-fields", "warn", 4, "Some structured data can't earn its rich result", "Google requires these properties before it can show the rich result for the type. The markup is still read, and this doesn't affect ranking.", "Add the missing properties, then check the page with Google's Rich Results Test.", take(ineligible));
+    } else if (judged > 0) {
+      push("structured", "schema-fields", "pass", 4, "Structured data has every property Google requires", "Each type Google shows a rich result for carries its required properties. Eligibility makes a rich result possible, never guaranteed.");
     }
-    if (types.some((t) => t === "FAQPage" || t === "HowTo")) {
-      push("structured", "schema-deprecated", "info", 0, "FAQ or HowTo markup found", "Since 2023 Google shows FAQ rich results only for well-known government and health sites, and no longer shows HowTo results. The markup does no harm.");
+    if (thin.length > 0) {
+      push("structured", "schema-recommended", "info", 0, "Recommended properties you could add", "Google lists these as recommended, not required: they make a richer result possible.", undefined, take(thin));
+    }
+    const retired = types.filter((t) => t in RETIRED);
+    if (retired.length > 0) {
+      push("structured", "schema-retired", "info", 0, `Markup Google no longer shows rich results for: ${retired.join(", ")}`, "The markup does no harm, and other services may still read it.", undefined, retired.map((t) => `${t}: ${RETIRED[t]}`));
     }
     if (url.pathname === "/" && !types.some((t) => t === "Organization" || t === "LocalBusiness" || t.endsWith("Business") || t === "Person")) {
       push("structured", "schema-org", "warn", 3, "The homepage doesn't describe the organisation", "Organization markup (name, logo, sameAs links to your profiles) helps Google show the right name, logo and knowledge panel.", "Add Organization JSON-LD with name, url, logo and sameAs.");
@@ -547,12 +740,13 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     const og = page.social;
     const missing = ["og:title", "og:description", "og:image", "og:url", "og:type"].filter((k) => !og[k]);
     if (missing.length === 0) push("social", "og", "pass", 5, "Open Graph tags are complete", "Shares on LinkedIn, Facebook, Slack and messaging apps show a proper title, description and image.");
-    else push("social", "og", missing.includes("og:image") || missing.includes("og:title") ? "fail" : "warn", 5, `Open Graph tags missing: ${missing.join(", ")}`, "Without them, shared links show whatever the platform guesses, often no image.", "Add the missing og: tags to the head; use a 1200×630 image.", missing);
+    // Sharing, not search: a missing title or image spoils the preview; the rest platforms can infer.
+    else push("social", "og", missing.includes("og:image") || missing.includes("og:title") ? "warn" : "info", 5, `Open Graph tags missing: ${missing.join(", ")}`, "Without them, shared links show whatever the platform guesses, often no image.", "Add the missing og: tags to the head; use a 1200×630 image.", missing);
     if (og["og:image"] && !/^https?:\/\//i.test(og["og:image"])) {
       push("social", "og-image-url", "warn", 3, "og:image is not an absolute URL", "Most platforms ignore relative image URLs in Open Graph tags.", "Use the full https:// address of the image.", [og["og:image"]]);
     }
-    if (!og["twitter:card"]) push("social", "twitter", "warn", 2, "No twitter:card tag", "X (Twitter) falls back to a small card, or none.", "Add <meta name=\"twitter:card\" content=\"summary_large_image\">.");
-    else push("social", "twitter", "pass", 2, `twitter:card is ${og["twitter:card"]}`, "Shares on X get a proper card.");
+    if (!og["twitter:card"]) push("social", "twitter", "info", 0, "No twitter:card tag", "X uses it to choose the card for shared links, and may show a small card or none without it.", "Add <meta name=\"twitter:card\" content=\"summary_large_image\">.");
+    else push("social", "twitter", "pass", 0, `twitter:card is ${og["twitter:card"]}`, "Shares on X get a proper card.");
   }
 
   return findings;
@@ -563,14 +757,15 @@ export function performanceFindings(perf: PerformanceReport): Finding[] {
   const findings: Finding[] = [];
   const score = perf.scores.performance;
   if (score !== null) {
-    const severity: Severity = score >= 90 ? "pass" : score >= 50 ? "warn" : "fail";
+    // A lab test on one simulated phone: a guide to fixes, not what Google ranks by, so never a "fail".
+    const severity: Severity = score >= 90 ? "pass" : "warn";
     findings.push({
       id: "lighthouse",
       category: "performance",
       severity,
       weight: 6,
       title: `Mobile performance score: ${score}`,
-      detail: "Lighthouse's lab score on a simulated mid-range phone on a slow 4G connection. 90 or more is good.",
+      detail: "Lighthouse's lab score on a simulated mid-range phone on a slow 4G connection. 90 or more is good. Google's page experience signals use real visitors' Core Web Vitals, not this score.",
       ...(severity !== "pass" ? { fix: "Start with the biggest opportunities listed under Performance." } : {}),
     });
   }
