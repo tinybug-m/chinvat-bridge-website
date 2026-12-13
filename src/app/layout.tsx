@@ -67,7 +67,7 @@ function siteJsonLd(settings: Awaited<ReturnType<typeof getSiteChrome>>["setting
         logo: `${SITE_URL}/brand/chinvat-bridge-mark.png`,
         email: settings.contactEmail,
         areaServed: settings.organization.areaServed,
-        address: { "@type": "PostalAddress", addressCountry: settings.organization.addressCountry },
+        address: { "@type": "PostalAddress", addressLocality: "London", addressCountry: settings.organization.addressCountry },
         knowsAbout: settings.organization.knowsAbout,
         sameAs: [COMPANY_LINKEDIN_URL, ...COMPANY_PROFILE_URLS],
         founder: { "@type": "Person", name: ARTICLE_AUTHOR, url: ARTICLE_AUTHOR_URL, sameAs: [ARTICLE_AUTHOR_URL] },
