@@ -3,6 +3,7 @@ import { clientAddress } from "@/lib/client-address";
 import { isRateLimited } from "@/lib/rate-limit";
 import { readBodyLimited } from "@/lib/read-body";
 import { PageSpeedUnavailable, runPageSpeed } from "@/lib/seo-audit/pagespeed";
+import { recordAuditSubmission } from "@/lib/seo-audit/record";
 import { AuditError, runAudit, withPerformance } from "@/lib/seo-audit/run";
 import type { AuditEvent } from "@/lib/seo-audit/types";
 import { normaliseTarget } from "@/lib/seo-audit/url";
@@ -18,7 +19,9 @@ import { normaliseTarget } from "@/lib/seo-audit/url";
  *
  * Each audit writes one line to the server log ("[seo-audit] audit {...}"): the audited host, the
  * outcome and the score, never the visitor's address or the full report. That is the tool's usage
- * record (read in Vercel's logs); enquiries that follow an audit carry it in their journey.
+ * record (read in Vercel's logs); enquiries that follow an audit carry it in their journey. Every
+ * submitted website is also saved in public.seo_audit_submissions (lib/seo-audit/record.ts),
+ * including ones turned away by the rate limits.
  */
 
 export const dynamic = "force-dynamic";
@@ -58,12 +61,15 @@ export async function POST(request: Request) {
   const target = normaliseTarget(input);
   if (!target.ok) return fail("invalid", target.reason, 400);
 
+  const submitted = { url: target.url.href, host: target.url.hostname };
   const address = clientAddress((name) => request.headers.get(name), process.env);
   if (await isRateLimited("seo-audit", address, VISITOR_WINDOWS)) {
+    await recordAuditSubmission({ ...submitted, outcome: "limited-visitor" });
     return fail("limited", "That’s a lot of audits in a row. Please wait a few minutes and try again.", 429);
   }
   const host = target.url.hostname.replace(/^www\./, "");
   if (await isRateLimited("seo-audit-host", host, HOST_WINDOWS)) {
+    await recordAuditSubmission({ ...submitted, outcome: "limited-host" });
     return fail("limited", "This site has been audited many times in the last hour. Please try again later.", 429);
   }
 
@@ -85,7 +91,9 @@ export async function POST(request: Request) {
       try {
         const report = await runAudit(target.url, (stage) => send({ type: "stage", stage }));
         send({ type: "report", report });
-        log(report.blocked ? "blocked" : "completed", { score: report.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
+        const outcome = report.blocked ? "blocked" : "completed";
+        log(outcome, { score: report.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
+        await recordAuditSubmission({ ...submitted, outcome, finalUrl: report.finalUrl, score: report.score, detail: report.blocked?.provider ?? null, durationMs: Date.now() - started });
         // A page bot protection kept from us has no speed to measure: PageSpeed would time the challenge.
         if (!report.blocked && report.facts.status < 400 && report.facts.contentType?.includes("html")) {
           send({ type: "stage", stage: "performance" });
@@ -99,9 +107,11 @@ export async function POST(request: Request) {
       } catch (error) {
         if (error instanceof AuditError) {
           log("unreachable", { code: error.code });
+          await recordAuditSubmission({ ...submitted, outcome: "unreachable", detail: error.code, durationMs: Date.now() - started });
           send({ type: "error", code: error.code, message: error.message });
         } else {
           console.error("[seo-audit] failed", error);
+          await recordAuditSubmission({ ...submitted, outcome: "failed", durationMs: Date.now() - started });
           send({ type: "error", code: "internal", message: "Something went wrong running the audit. Please try again." });
         }
       }

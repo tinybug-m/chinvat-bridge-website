@@ -469,6 +469,42 @@ export type Database = {
         }
         Relationships: []
       }
+      seo_audit_submissions: {
+        Row: {
+          created_at: string
+          detail: string | null
+          duration_ms: number | null
+          final_url: string | null
+          host: string
+          id: number
+          outcome: string
+          score: number | null
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          detail?: string | null
+          duration_ms?: number | null
+          final_url?: string | null
+          host: string
+          id?: never
+          outcome: string
+          score?: number | null
+          url: string
+        }
+        Update: {
+          created_at?: string
+          detail?: string | null
+          duration_ms?: number | null
+          final_url?: string | null
+          host?: string
+          id?: never
+          outcome?: string
+          score?: number | null
+          url?: string
+        }
+        Relationships: []
+      }
       stripe_events: {
         Row: {
           attempts: number
