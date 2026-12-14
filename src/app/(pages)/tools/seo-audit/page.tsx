@@ -114,7 +114,7 @@ const FAQ = [
   {
     question: "Do you keep the sites I audit?",
     answer:
-      "No. The report is built for you and not stored. A shareable link simply runs the audit again. To protect the sites being checked, each visitor and each site can be audited a limited number of times per hour.",
+      "We keep a short record of each audit: the address checked, its score and when, so we can see how the tool is used. Not the full report, and not your IP address. Your browser keeps the report for half an hour, so refreshing the page shows it again instantly; “Run a fresh audit” checks the site anew after you change something. A shared link opened elsewhere runs the audit again. To protect the sites being checked, each visitor and each site can be audited a limited number of times per hour.",
   },
 ];
 
