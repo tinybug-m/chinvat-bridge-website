@@ -555,11 +555,28 @@
 
 /* --- The stage and the dog's button ----------------------------------------------------------- */
 
-.stageLayer {
+/*
+ * The corner dog's two layers hang from the bottom of the screen at its largest height (lvh): as a
+ * phone's address bar slides in and out they ride with the bottom edge and never resize, so the dog and
+ * its button stay put. (Pinned to the top at the current height, the dog jumped whenever the bar moved.)
+ */
+.stageLayer,
+.hitLayer {
   position: fixed;
-  inset: 0;
-  z-index: 40;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100lvh;
   pointer-events: none;
+}
+
+.stageLayer {
+  z-index: 40;
+}
+
+.hitLayer {
+  z-index: 41;
 }
 
 .stage {
@@ -568,10 +585,10 @@
 }
 
 .hitWrap {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
-  z-index: 41;
+  pointer-events: auto;
   width: var(--w);
   height: var(--h);
   translate: var(--x) var(--y);

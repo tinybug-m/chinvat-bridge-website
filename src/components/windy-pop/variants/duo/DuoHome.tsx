@@ -22,8 +22,14 @@ export type Spot = "hero" | "corner" | "contact";
 const ANCHORS = ["hero", "window", "heroChat", "contact", "slot", "contactChat", "panel"] as const;
 export type AnchorName = (typeof ANCHORS)[number];
 
-/** `place` is the corner dog's (viewport px); the hero and contact stages scroll with the page and place their own dog. */
-export type DogFrame = { place: Place | null; look: Point | null; talk: number; heading: number; sit: boolean };
+/**
+ * `place` is the corner dog's (viewport px, measured against a viewport `vh` high); the hero and contact
+ * stages scroll with the page and place their own dog. The corner stage hangs from the bottom of the
+ * screen, so it reads the place as a distance up from `vh`: a phone's address bar sliding in or out
+ * changes `vh` but never where the dog stands.
+ */
+export type DogFrame = { place: Place | null; vh: number; look: Point | null; talk: number; heading: number; sit: boolean };
+/** `box`: the corner dog's, in its bottom-anchored layer (DuoDog), not the viewport. */
 export type DogOut = { box: Rect | null; arrived: boolean; moving: boolean };
 export type DogMind = { attention: Attention; mood: Mood; cue: { name: CueName; id: number } | undefined };
 
@@ -94,7 +100,7 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
   const [heroChat, setHeroChat] = useState(false);
   const [panel, setPanel] = useState(false);
 
-  const [frame] = useState(() => createStore<DogFrame>({ place: null, look: null, talk: 0, heading: LEFT, sit: false }));
+  const [frame] = useState(() => createStore<DogFrame>({ place: null, vh: 0, look: null, talk: 0, heading: LEFT, sit: false }));
   const [out] = useState(() => createStore<DogOut>({ box: null, arrived: false, moving: false }));
   const [head] = useState(() => createStore<Point | null>(null));
   const [mind] = useState(() => createStore<DogMind>({ attention: "idle", mood: "neutral", cue: undefined }));
@@ -190,7 +196,7 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
         Math.abs(prev.talk - l.talk) > 0.02 ||
         prev.heading !== heading ||
         prev.sit !== sit;
-      if (changed) frame.set({ place, look, talk: l.talk < 0.02 ? 0 : l.talk, heading, sit });
+      if (changed) frame.set({ place, vh, look, talk: l.talk < 0.02 ? 0 : l.talk, heading, sit });
 
       if (now < l.until || l.talk > 0) raf.current = requestAnimationFrame((t) => loop.current(t));
       else l.last = 0;

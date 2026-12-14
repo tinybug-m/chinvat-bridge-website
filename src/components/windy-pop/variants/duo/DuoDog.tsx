@@ -8,17 +8,24 @@ import type { Place } from "./compat";
 import { useStore, type Rect } from "./store";
 import styles from "./duo.module.css";
 
-const NO_FRAME: DogFrame = { place: null, look: null, talk: 0, heading: -1, sit: false };
+const NO_FRAME: DogFrame = { place: null, vh: 0, look: null, talk: 0, heading: -1, sit: false };
 const NO_OUT: DogOut = { box: null, arrived: false, moving: false };
 const NO_MIND: DogMind = { attention: "idle", mood: "neutral", cue: undefined };
 
-/** The dog's box on screen: what the scene reports, or an estimate from where it was asked to stand. */
-export function useDogBox(): Rect | null {
+/**
+ * The corner's layers (.stageLayer, .hitLayer) hang from the bottom of the screen at its largest height
+ * (lvh), so they never resize or move as a phone's address bar slides. A corner place is measured against
+ * the viewport's height when it was taken; this puts it the same distance up from the layer's bottom.
+ */
+const inLayer = <T extends { y: number }>(p: T, vh: number, layerH: number): T => ({ ...p, y: layerH - (vh - p.y) });
+
+/** The corner dog's box in its layer: what the scene reports, or an estimate from where it was asked to stand. */
+export function useDogBox(layerH: number): Rect | null {
   const { frame, out } = useDuo();
   const f = useStore(frame, NO_FRAME);
   const o = useStore(out, NO_OUT);
   if (o.box && o.box.width > 0) return o.box;
-  const p = f.place;
+  const p = f.place && inLayer(f.place, f.vh, layerH);
   if (!p) return null;
   return { x: p.x - p.height * 0.62, y: p.y - p.height, width: p.height * 1.24, height: p.height };
 }
@@ -72,7 +79,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
   const f = useStore(frame, NO_FRAME);
   const m = useStore(mind, NO_MIND);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const size = useSize(where === "corner" ? null : el);
+  const size = useSize(el);
   const active = spot === where;
   // Hero and contact: the stage covers the whole section; the frame (window or slot) is where the dog
   // stands and where it is in colour. Outside it, it is drawn in ink.
@@ -195,16 +202,16 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
     sit = where === "contact" && entered;
   } else if (where === "corner" && typeof window !== "undefined") {
     const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const layerH = size?.h ?? window.innerHeight;
     const h = vw >= 1024 ? 116 : 84;
-    const offstage: Place = { anchor: entered || !active ? "exit" : "enter", x: vw + h * 1.4, y: vh - (vw >= 1024 ? 20 : 10), height: h };
-    place = entered && active && f.place?.anchor?.startsWith("corner") ? f.place : offstage;
+    const offstage: Place = { anchor: entered || !active ? "exit" : "enter", x: vw + h * 1.4, y: layerH - (vw >= 1024 ? 20 : 10), height: h };
+    place = entered && active && f.place?.anchor?.startsWith("corner") ? inLayer(f.place, f.vh, layerH) : offstage;
     if (!entered || !active) sit = false;
   }
 
   // Look and outputs: the director works in viewport px; this stage in its own.
   const origin = () => {
-    if (where === "corner" || !el) return { x: 0, y: 0 };
+    if (!el) return { x: 0, y: 0 };
     const r = el.getBoundingClientRect();
     return { x: r.left, y: r.top };
   };
@@ -242,10 +249,10 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
         onStateChange={onState}
         onBoxChange={(b) => {
           // Only the corner dog's box is read (its button). The others scroll with the page, so
-          // reporting theirs re-rendered every listener as the page scrolled.
+          // reporting theirs re-rendered every listener as the page scrolled. In the layer's px, as
+          // the button's layer is the same: viewport px went stale whenever the address bar moved.
           if (!report.current || where !== "corner") return;
-          const at = origin();
-          const next = { x: b.x + at.x, y: b.y + at.y, width: b.w, height: b.h };
+          const next = { x: b.x, y: b.y, width: b.w, height: b.h };
           // Only a real move: the head's sway would re-render the badge every frame and shake it.
           const prev = out.get().box;
           if (prev && Math.abs(prev.x - next.x) < 12 && Math.abs(prev.y - next.y) < 12 && Math.abs(prev.width - next.width) < 12 && Math.abs(prev.height - next.height) < 12) return;
@@ -276,18 +283,18 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
   }
   return (
     <>
-      <div className={styles.stageLayer} aria-hidden="true">
+      <div ref={setEl} className={styles.stageLayer} aria-hidden="true">
         {dog}
       </div>
-      <CornerHit fallback={stage === "fallback"} show={duo.chat && active && (entered || stage === "fallback")} panel={panel} />
+      <CornerHit fallback={stage === "fallback"} show={duo.chat && active && (entered || stage === "fallback")} panel={panel} layerH={size?.h} />
     </>
   );
 }
 
 /** A real button over the corner dog: it opens the compact chat. */
-function CornerHit({ fallback, show, panel }: { fallback: boolean; show: boolean; panel: boolean }) {
+function CornerHit({ fallback, show, panel, layerH }: { fallback: boolean; show: boolean; panel: boolean; layerH?: number }) {
   const duo = useDuo();
-  const box = useDogBox();
+  const box = useDogBox(layerH ?? (typeof window === "undefined" ? 0 : window.innerHeight));
   const o = useStore(duo.out, NO_OUT);
 
   // The corner dog says hello once each time it settles there, then folds the line into a small badge.
@@ -321,42 +328,44 @@ function CornerHit({ fallback, show, panel }: { fallback: boolean; show: boolean
 
   if (!show || !box) return null;
   return (
-    <div
-      ref={setWrap}
-      className={styles.hitWrap}
-      data-spot="corner"
-      data-fallback={fallback || undefined}
-      data-moving={o.moving || undefined}
-      style={{ "--x": `${box.x}px`, "--y": `${box.y}px`, "--w": `${box.width}px`, "--h": `${box.height}px` } as CSSProperties}
-    >
-      <button
-        type="button"
-        className={styles.hit}
-        aria-label="Chat with Windy Pup, our AI assistant"
-        aria-expanded={panel}
-        aria-controls="duo-panel"
-        onPointerEnter={() => duo.cue("wag")}
-        onClick={() => (panel ? duo.closePanel() : duo.openPanel())}
+    <div className={styles.hitLayer}>
+      <div
+        ref={setWrap}
+        className={styles.hitWrap}
+        data-spot="corner"
+        data-fallback={fallback || undefined}
+        data-moving={o.moving || undefined}
+        style={{ "--x": `${box.x}px`, "--y": `${box.y}px`, "--w": `${box.width}px`, "--h": `${box.height}px` } as CSSProperties}
       >
-        {fallback ? (
-          // eslint-disable-next-line @next/next/no-img-element -- only without WebGL: the dog as a still
-          <img className={styles.hitPoster} src="/windy-pop/duo/ink.webp" width={814} height={614} alt="" decoding="async" />
-        ) : null}
-        {!panel ? (
-          <span className={styles.badge} data-open={hello || undefined} aria-hidden="true">
-            <span className={styles.badgeDots}>
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className={styles.badgeText}>
-              <span>
-                <span className={styles.badgeLine}>Need anything?</span>
+        <button
+          type="button"
+          className={styles.hit}
+          aria-label="Chat with Windy Pup, our AI assistant"
+          aria-expanded={panel}
+          aria-controls="duo-panel"
+          onPointerEnter={() => duo.cue("wag")}
+          onClick={() => (panel ? duo.closePanel() : duo.openPanel())}
+        >
+          {fallback ? (
+            // eslint-disable-next-line @next/next/no-img-element -- only without WebGL: the dog as a still
+            <img className={styles.hitPoster} src="/windy-pop/duo/ink.webp" width={814} height={614} alt="" decoding="async" />
+          ) : null}
+          {!panel ? (
+            <span className={styles.badge} data-open={hello || undefined} aria-hidden="true">
+              <span className={styles.badgeDots}>
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className={styles.badgeText}>
+                <span>
+                  <span className={styles.badgeLine}>Need anything?</span>
+                </span>
               </span>
             </span>
-          </span>
-        ) : null}
-      </button>
+          ) : null}
+        </button>
+      </div>
     </div>
   );
 }
