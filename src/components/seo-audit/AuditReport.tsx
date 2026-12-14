@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { recordAudit } from "@/components/site/journey";
-import { Button, ButtonLink } from "@/components/system/Button";
+import { ButtonLink } from "@/components/system/Button";
+import { Chevron, Fold } from "./Fold";
 import { cn } from "@/lib/utils";
 import { CATEGORIES, isScored, scoreLabel } from "@/lib/seo-audit/score";
 import type { AuditReport, CategoryKey, CrawlerAccess, Finding, Metric, PerformanceReport, Severity } from "@/lib/seo-audit/types";
@@ -30,7 +31,7 @@ const SEVERITY: Record<Severity, { label: string; text: string; mark: string }> 
 const tone = (score: number | null) => (score === null ? "text-ink-muted" : score >= 90 ? "text-signal-success" : score >= 50 ? "text-saffron-800" : "text-signal-error");
 const stroke = (score: number) => (score >= 90 ? "var(--color-signal-success)" : score >= 50 ? "var(--color-saffron-500)" : "var(--color-signal-error)");
 
-function ScoreRing({ score }: { score: number }) {
+function ScoreRing({ score, muted }: { score: number; muted?: boolean }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   return (
@@ -41,7 +42,7 @@ function ScoreRing({ score }: { score: number }) {
         cy="60"
         r={r}
         fill="none"
-        stroke={stroke(score)}
+        stroke={muted ? "var(--color-line-strong)" : stroke(score)}
         strokeWidth="4"
         strokeDasharray={`${(score / 100) * c} ${c}`}
         className="transition-[stroke-dasharray] duration-700 ease-out-quart motion-reduce:transition-none"
@@ -64,35 +65,37 @@ function SectionTitle({ id, children, aside }: { id: string; children: React.Rea
 function FindingRow({ finding }: { finding: Finding }) {
   const s = SEVERITY[finding.severity];
   return (
-    <li className="grid grid-cols-[auto_1fr] gap-x-4 border-t border-line py-5 sm:grid-cols-[7rem_1fr]">
-      <p className={cn("flex items-center gap-2 self-start pt-1 font-label text-label uppercase", s.text)}>
-        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", s.mark)} />
-        <span>{s.label}</span>
-      </p>
-      <div className="min-w-0">
-        <h4 className="text-body font-medium text-pretty text-ink">{finding.title}</h4>
-        <p className="mt-1 max-w-measure text-small text-pretty text-ink-soft">{finding.detail}</p>
-        {finding.fix ? (
-          <p className="mt-2 max-w-measure text-small text-pretty text-ink">
-            <span className="font-medium">What to do: </span>
-            {finding.fix}
-          </p>
-        ) : null}
-        <p className="mt-2 text-small print:hidden">
-          <a href={`${METHODOLOGY}#check-${finding.id}`} className="text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-cobalt-700">
+    <li className="border-t border-line">
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-4 py-4 hover:text-cobalt-700 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", s.mark)} />
+          <span className="min-w-0 flex-1 text-body text-pretty text-ink">{finding.title}</span>
+          <span className={cn("hidden shrink-0 font-label text-label uppercase sm:inline", s.text)}>{s.label}</span>
+          <span className="sr-only sm:hidden">{s.label}</span>
+          <Chevron />
+        </summary>
+        <div className="max-w-measure pb-5 pl-6 text-small text-pretty">
+          <p className="text-ink-soft">{finding.detail}</p>
+          {finding.fix ? (
+            <p className="mt-2 text-ink">
+              <span className="font-medium">Fix: </span>
+              {finding.fix}
+            </p>
+          ) : null}
+          {finding.evidence?.length ? (
+            <ul className="mt-3 list-none space-y-1 border-l border-line pl-3">
+              {finding.evidence.map((e, i) => (
+                <li key={i} className="font-label text-[0.75rem] leading-5 break-all text-ink-muted">
+                  {e}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <a href={`${METHODOLOGY}#check-${finding.id}`} className="mt-3 inline-block text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-cobalt-700 print:hidden">
             How we check this
           </a>
-        </p>
-        {finding.evidence?.length ? (
-          <ul className="mt-3 list-none space-y-1 border-l border-line pl-3">
-            {finding.evidence.map((e, i) => (
-              <li key={i} className="font-label text-[0.75rem] leading-5 break-all text-ink-muted">
-                {e}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+        </div>
+      </details>
     </li>
   );
 }
@@ -159,54 +162,59 @@ function MetricList({ metrics }: { metrics: Metric[] }) {
   );
 }
 
-function Performance({ state }: { state: PerformanceState }) {
+const LIGHTHOUSE = (p: PerformanceReport): [string, number | null][] => [
+  ["Performance", p.scores.performance],
+  ["Accessibility", p.scores.accessibility],
+  ["Best practices", p.scores.bestPractices],
+  ["SEO", p.scores.seo],
+];
+
+/** Google Lighthouse's four scores, right under the overall score. */
+function LighthouseStrip({ state, onRetry }: { state: PerformanceState; onRetry?: () => void }) {
   if (state.status === "idle") return null;
   if (state.status === "running") {
     return (
-      <p role="status" className="mt-6 text-body text-ink-soft">
-        Google is loading the page on a simulated phone. This usually takes 20–60 seconds, longer for slow sites; the rest of the report is ready below.
+      <p role="status" className="mt-8 flex items-center gap-3 text-small text-ink-soft">
+        <span aria-hidden className="size-2 animate-pulse rounded-full bg-saffron-500 motion-reduce:animate-none" />
+        Google Lighthouse is testing the page on a phone. Usually 20–60 seconds.
       </p>
     );
   }
   if (state.status === "unavailable") {
-    return <p className="mt-6 max-w-measure text-body text-pretty text-ink-soft">Not measured this time: {state.reason} The score is based on the other categories. You can run the page through PageSpeed Insights yourself.</p>;
+    return (
+      <p className="mt-8 text-small text-ink-soft">
+        Google Lighthouse didn’t finish: {state.reason}{" "}
+        {onRetry ? (
+          <button type="button" onClick={onRetry} className="text-ink underline decoration-line-strong underline-offset-2 hover:text-cobalt-700">
+            Try again
+          </button>
+        ) : null}
+      </p>
+    );
   }
-  const p = state.performance;
-  const scores: [string, number | null][] = [
-    ["Performance", p.scores.performance],
-    ["Accessibility", p.scores.accessibility],
-    ["Best practices", p.scores.bestPractices],
-    ["SEO", p.scores.seo],
-  ];
   return (
-    <div className="mt-8 grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-2">
+    <div className="mt-8">
+      <p className="font-label text-label text-ink-muted uppercase">Google Lighthouse · mobile</p>
+      <dl className="mt-2 grid grid-cols-2 border-b border-line sm:grid-cols-4">
+        {LIGHTHOUSE(state.performance).map(([label, value]) => (
+          <div key={label} className="border-t border-line py-3">
+            <dt className="text-small text-ink-muted">{label}</dt>
+            <dd className={cn("font-display text-heading font-medium tabular-nums", tone(value))}>{value ?? "–"}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function SpeedDetails({ performance: p }: { performance: PerformanceReport }) {
+  return (
+    <div className="grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-2">
       <div>
-        <h3 className="text-small font-medium text-ink">Google Lighthouse, mobile</h3>
-        <dl className="mt-3 grid grid-cols-2 border-b border-line sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-          {scores.map(([label, value]) => (
-            <div key={label} className="border-t border-line py-3">
-              <dt className="text-small text-ink-muted">{label}</dt>
-              <dd className={cn("font-display text-heading font-medium tabular-nums", tone(value))}>{value ?? "–"}</dd>
-            </div>
-          ))}
-        </dl>
-        <h3 className="mt-8 text-small font-medium text-ink">Lab metrics</h3>
+        <h3 className="text-small font-medium text-ink">Lab metrics</h3>
         <div className="mt-3">
           <MetricList metrics={p.lab} />
         </div>
-      </div>
-      <div>
-        <h3 className="text-small font-medium text-ink">Real visitors (Chrome UX Report, 28 days)</h3>
-        {p.field ? (
-          <>
-            <p className="mt-1 text-small text-ink-muted">{p.field.scope === "url" ? "For this page." : "For the whole site: this page alone has too little traffic."}</p>
-            <div className="mt-3">
-              <MetricList metrics={p.field.metrics} />
-            </div>
-          </>
-        ) : (
-          <p className="mt-3 text-small text-pretty text-ink-soft">Not enough Chrome traffic for Google to publish field data yet.</p>
-        )}
         {p.opportunities.length ? (
           <>
             <h3 className="mt-8 text-small font-medium text-ink">Biggest speed opportunities</h3>
@@ -221,14 +229,24 @@ function Performance({ state }: { state: PerformanceState }) {
           </>
         ) : null}
       </div>
+      <div>
+        <h3 className="text-small font-medium text-ink">Real visitors, last 28 days{p.field?.scope === "origin" ? " (whole site)" : ""}</h3>
+        {p.field ? (
+          <div className="mt-3">
+            <MetricList metrics={p.field.metrics} />
+          </div>
+        ) : (
+          <p className="mt-3 text-small text-ink-soft">Not enough Chrome traffic for Google to publish this yet.</p>
+        )}
+      </div>
     </div>
   );
 }
 
-const ROLES: { role: CrawlerAccess["role"]; title: string; intro: string }[] = [
-  { role: "search", title: "Search", intro: "Find pages to show and cite in answers." },
-  { role: "user", title: "Fetches when someone asks", intro: "Open a page because a person asked an assistant about it." },
-  { role: "training", title: "Model training", intro: "Opting out is a legitimate choice and doesn't remove a site from search." },
+const ROLES: { role: CrawlerAccess["role"]; title: string }[] = [
+  { role: "search", title: "Search" },
+  { role: "user", title: "When someone asks" },
+  { role: "training", title: "Model training" },
 ];
 
 const ROBOTS: Record<CrawlerAccess["robots"], { label: string; text: string }> = {
@@ -240,11 +258,10 @@ const ROBOTS: Record<CrawlerAccess["robots"], { label: string; text: string }> =
 
 function CrawlerTable({ crawlers }: { crawlers: CrawlerAccess[] }) {
   return (
-    <div className="mt-8 grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-3">
-      {ROLES.map(({ role, title, intro }) => (
+    <div className="grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-3">
+      {ROLES.map(({ role, title }) => (
         <div key={role}>
           <h3 className="text-small font-medium text-ink">{title}</h3>
-          <p className="mt-1 text-small text-pretty text-ink-muted">{intro}</p>
           <ul className="mt-3 list-none border-b border-line">
             {crawlers
               .filter((c) => c.role === role)
@@ -256,7 +273,6 @@ function CrawlerTable({ crawlers }: { crawlers: CrawlerAccess[] }) {
                     </p>
                     <p className={cn("shrink-0 font-label text-label uppercase", ROBOTS[c.robots].text)}>{ROBOTS[c.robots].label}</p>
                   </div>
-                  <p className="mt-0.5 text-small text-pretty text-ink-soft">{c.purpose}</p>
                   {c.rule && c.robots === "blocked" ? <p className="mt-1 font-label text-[0.75rem] break-all text-ink-muted">{c.rule}</p> : null}
                   {c.note ? <p className="mt-1 text-small text-pretty text-ink-muted">{c.note}</p> : null}
                 </li>
@@ -276,50 +292,50 @@ function nextStep(report: AuditReport, issues: Finding[]): { title: string; body
   if (report.blocked) {
     return {
       title: "Is your bot protection turning away more than bots?",
-      body: "We can check how your firewall treats search engines, AI assistants and link previews, and set it up so the ones you want get through without weakening it.",
+      body: "We set it up so search engines and AI assistants get through, without weakening it.",
       secondary: seo,
     };
   }
   if (report.findings.some((f) => f.critical && f.severity === "fail")) {
-    return { title: "This page can't appear in search as it is", body: "Something is stopping search engines indexing it. We find what it is across the whole site, fix it, and confirm in Search Console that Google has picked up the change.", secondary: seo };
+    return { title: "This page can't appear in search as it is", body: "We find what blocks it, fix it, and confirm it in Search Console.", secondary: seo };
   }
   if (has("rendering", "warn")) {
-    return { title: "Your content waits for JavaScript", body: "Crawlers and AI assistants that don't run JavaScript see an almost empty page. We rebuild pages so their content is in the HTML from the start.", secondary: software };
+    return { title: "Your content waits for JavaScript", body: "Many crawlers see an almost empty page. We put the content in the HTML.", secondary: software };
   }
   if (has("cwv", "fail") || (report.findings.find((f) => f.id === "lighthouse")?.severity === "warn" && has("cwv", "warn"))) {
-    return { title: "Speed is costing you visitors", body: "Real visitors are waiting too long for this page. We find what slows it down and fix it in the code and hosting, then measure the difference.", secondary: software };
+    return { title: "Speed is costing you visitors", body: "Visitors wait too long and leave. We make it fast and measure the difference.", secondary: software };
   }
   if (issues.length > 0) {
-    return { title: "Want these fixed properly?", body: "This audit reads one page. Our technical SEO work covers the whole site: crawling every page, fixing what holds it back, and measuring what changes in Search Console.", secondary: seo };
+    return { title: "Want these fixed properly?", body: "We fix it across the whole site and measure the result.", secondary: seo };
   }
-  return { title: "Ready for the next step?", body: "This page is in good shape. A full technical audit covers every page of the site, and what is worth writing next.", secondary: seo };
+  return { title: "Ready for the next step?", body: "This page is in good shape. A full audit covers every page.", secondary: seo };
 }
 
-export function AuditReportView({ report, performance }: { report: AuditReport; performance: PerformanceState }) {
-  const [showPassed, setShowPassed] = useState(false);
+export function AuditReportView({ report, performance, onRetry }: { report: AuditReport; performance: PerformanceState; onRetry?: () => void }) {
   const [copied, setCopied] = useState(false);
   const finalUrl = new URL(report.finalUrl);
-  const host = finalUrl.hostname;
+  const host = finalUrl.hostname.replace(/^www\./, "");
   const issues = report.findings.filter((f) => f.severity === "fail" || f.severity === "warn");
-  const topFixes = issues.slice(0, 5);
-  const byCategory = useMemo(() => {
+  // Everything that isn't something to fix: passed checks, notes and checks we couldn't complete.
+  const rest = useMemo(() => {
     const map = new Map<CategoryKey, Finding[]>();
     for (const f of report.findings) {
-      if (!showPassed && f.severity === "pass") continue;
+      if (f.severity === "fail" || f.severity === "warn") continue;
       map.set(f.category, [...(map.get(f.category) ?? []), f]);
     }
     return map;
-  }, [report.findings, showPassed]);
+  }, [report.findings]);
   const counts = { fail: 0, warn: 0, pass: 0, unverified: 0 };
   for (const f of report.findings) if (f.severity !== "info") counts[f.severity] += 1;
-  const audited = new Date(report.auditedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-  const categoryOrder = CATEGORIES.map((c) => c.key);
   const step = nextStep(report, issues);
   const blocked = report.blocked;
   // The overall score waits for Google's speed test: speed is a quarter of it and can cap it, so a
   // number shown before then would be too generous.
   const pending = performance.status === "running";
   const score = pending ? null : report.score;
+  // Without Google's speed test the number leaves out a quarter of the score: shown, but never as a verdict.
+  const incomplete = !blocked && performance.status === "unavailable" && score !== null;
+  const shade = (value: number | null) => (incomplete ? "text-ink-muted" : tone(value));
 
   // Held in memory for an enquiry sent from this tab (components/site/journey.ts); never stored or sent otherwise.
   useEffect(() => {
@@ -337,49 +353,40 @@ export function AuditReportView({ report, performance }: { report: AuditReport; 
     }
   };
 
+  const link = "text-small text-ink-soft underline decoration-line-strong underline-offset-2 hover:text-cobalt-700";
+
   return (
     <article aria-labelledby="audit-result-title" className="mt-14">
       {/* Score */}
       <section className="grid grid-cols-1 gap-x-6 gap-y-10 border-t border-ink pt-10 lg:grid-cols-12">
         <div className="flex items-center gap-6 sm:gap-8 lg:col-span-5">
           <div className="relative">
-            <ScoreRing score={score ?? 0} />
+            <ScoreRing score={score ?? 0} muted={incomplete} />
             <p className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className={cn("font-display text-title font-medium tabular-nums", tone(score))}>{pending ? "…" : (score ?? "–")}</span>
+              <span className={cn("font-display text-title font-medium tabular-nums", shade(score))}>{pending ? "…" : (score ?? "–")}</span>
               <span className="text-small text-ink-muted">{pending ? "scoring" : score === null ? "no score" : "out of 100"}</span>
             </p>
           </div>
           <div className="min-w-0">
-            <p className={cn("font-label text-label uppercase", tone(score))}>
-              {pending ? "Waiting for Google’s speed test" : score === null ? "Couldn’t read the page" : scoreLabel(score)}
-              {performance.status === "unavailable" && score !== null ? " · speed not measured" : ""}
+            <p className={cn("font-label text-label uppercase", shade(score))}>
+              {pending ? "Waiting for Google" : score === null ? "Couldn’t read the page" : incomplete ? "Incomplete · speed not measured" : scoreLabel(score)}
             </p>
             <h2 id="audit-result-title" className="mt-2 font-display text-heading font-medium break-words text-ink">
               {host}
             </h2>
-            <p className="mt-2 text-small text-ink-muted">Audited {audited}</p>
             <p className="mt-3 text-small text-ink-soft">
-              <span className="text-signal-error">{counts.fail} {counts.fail === 1 ? "problem" : "problems"}</span>, <span className="text-saffron-800">{counts.warn} to improve</span>
-              {counts.unverified ? `, ${counts.unverified} not checked` : ""}, {counts.pass} passed
+              <span className="text-signal-error">{counts.fail} {counts.fail === 1 ? "problem" : "problems"}</span> · <span className="text-saffron-800">{counts.warn} to improve</span> · {counts.pass} passed
             </p>
           </div>
         </div>
-        {blocked ? (
-          <div className="lg:col-span-6 lg:col-start-7">
-            <p className="max-w-measure text-body text-pretty text-ink-soft">
-              {blocked.provider ? `${blocked.provider}'s bot protection` : "The server"} answered instead of the page, so there is nothing fair to score. The site-wide checks we could still make are below.
-            </p>
-          </div>
-        ) : (
+        {blocked ? null : (
           <ul className="list-none border-b border-line lg:col-span-6 lg:col-start-7" aria-label="Scores by category">
             {report.categories
               .filter((c) => isScored(c.key))
               .map((c) => (
                 <li key={c.key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 border-t border-line py-2.5">
-                  <a href={`#audit-${c.key}`} className="text-small text-ink hover:text-cobalt-700">
-                    {c.label}
-                  </a>
-                  <span className={cn("text-small font-medium tabular-nums", tone(c.score))}>{c.score ?? (c.key === "performance" && performance.status === "running" ? "…" : "–")}</span>
+                  <span className="text-small text-ink">{c.label}</span>
+                  <span className={cn("text-small font-medium tabular-nums", tone(c.score))}>{c.score ?? (c.key === "performance" && pending ? "…" : "–")}</span>
                   <span aria-hidden className="col-span-2 mt-1.5 block h-px bg-line">
                     {c.score !== null ? <span className="block h-px transition-[width] duration-700 ease-out-quart" style={{ width: `${c.score}%`, background: stroke(c.score) }} /> : null}
                   </span>
@@ -389,120 +396,29 @@ export function AuditReportView({ report, performance }: { report: AuditReport; 
         )}
       </section>
 
-      <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 print:hidden">
-        <Button variant="secondary" onClick={copy}>
-          {copied ? "Copied" : "Copy summary"}
-        </Button>
-        <Button variant="secondary" onClick={() => window.print()}>
-          Save as PDF
-        </Button>
-        <a href={METHODOLOGY} className="text-small text-ink-soft underline decoration-line-strong underline-offset-2 hover:text-cobalt-700">
-          How the audit and score work
-        </a>
-      </div>
+      {blocked ? null : <LighthouseStrip state={performance} onRetry={onRetry} />}
 
-      {blocked ? (
-        <section aria-labelledby="audit-blocked" className="mt-section">
-          <SectionTitle id="audit-blocked">Why we couldn’t read this page</SectionTitle>
-          <div className="mt-4 grid max-w-measure gap-4 text-body text-pretty text-ink-soft">
-            <p>
-              {blocked.kind === "rate-limited"
-                ? "The server rate-limited our request."
-                : blocked.kind === "challenge"
-                  ? "A bot check (the kind a browser passes and a crawler can’t) answered instead of the page."
-                  : "The server refused our request."}{" "}
-              That is common, and it doesn’t mean Google is blocked: protection services recognise verified crawlers such as Googlebot and Bingbot by their IP addresses and usually let them through.
+      {/* What to fix */}
+      <section aria-labelledby="audit-priorities" className="mt-section">
+        {blocked ? (
+          <>
+            <SectionTitle id="audit-priorities">We couldn’t read this page</SectionTitle>
+            <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
+              {blocked.provider ? `${blocked.provider}’s bot protection` : "The server"} answered instead of the page. Google is usually let through; check with “Test live URL” in Search Console.
             </p>
-            <p>It can still matter. AI assistants’ crawlers, link previews on LinkedIn or Slack, and SEO tools may be turned away the same way.</p>
-            <p>
-              <span className="font-medium text-ink">To see what Google gets:</span> open Google Search Console, inspect the URL and run “Test live URL”. Then check which bots your protection service allows, including the AI crawlers listed below.
-            </p>
-          </div>
-        </section>
-      ) : topFixes.length > 0 ? (
-        <section aria-labelledby="audit-priorities" className="mt-section">
-          <SectionTitle id="audit-priorities">Fix these first</SectionTitle>
-          <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">Confirmed problems first, then the recommendations that count most.</p>
-          <ul className="mt-6 list-none border-b border-line">
-            {topFixes.map((f) => (
-              <FindingRow key={f.id} finding={f} />
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <section className="mt-section">
+          </>
+        ) : issues.length > 0 ? (
+          <>
+            <SectionTitle id="audit-priorities">What to fix</SectionTitle>
+            <ul className="mt-6 list-none border-b border-line">
+              {issues.map((f) => (
+                <FindingRow key={f.id} finding={f} />
+              ))}
+            </ul>
+          </>
+        ) : (
           <SectionTitle id="audit-priorities">Nothing to fix</SectionTitle>
-          <p className="mt-3 max-w-measure text-body text-ink-soft">Every scored check passed. The notes below are worth a look.</p>
-        </section>
-      )}
-
-      {blocked ? null : (
-        <>
-          {/* Preview and facts */}
-          <section aria-labelledby="audit-page" className="mt-section grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <SectionTitle id="audit-page">How the page reads</SectionTitle>
-              <p className="mt-3 text-body text-pretty text-ink-soft">How a search result for it is likely to look, and what we read from the HTML.</p>
-              <div className="mt-6">
-                <SearchPreview report={report} />
-              </div>
-            </div>
-            <div className="lg:col-span-6 lg:col-start-7">
-              <Facts report={report} />
-            </div>
-          </section>
-
-          {/* Performance */}
-          <section id="audit-performance" aria-labelledby="audit-performance-title" className="mt-section scroll-mt-24">
-            <SectionTitle id="audit-performance-title">Speed and Core Web Vitals</SectionTitle>
-            <Performance state={performance} />
-          </section>
-        </>
-      )}
-
-      {/* Crawlers */}
-      <section id="audit-crawlers" aria-labelledby="audit-crawlers-title" className="mt-section scroll-mt-24">
-        <SectionTitle id="audit-crawlers-title">Search engines and AI assistants</SectionTitle>
-        <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
-          What this site’s robots.txt allows each crawler to do with this page. Permission isn’t proof of access: a firewall can still turn a crawler away, and only the crawler itself can see that. Not part of the score.
-        </p>
-        <CrawlerTable crawlers={report.crawlers} />
-      </section>
-
-      {/* All findings */}
-      <section aria-labelledby="audit-all" className="mt-section">
-        <SectionTitle
-          id="audit-all"
-          aside={
-            <label className="flex cursor-pointer items-center gap-3 text-small text-ink print:hidden">
-              <input type="checkbox" checked={showPassed} onChange={(e) => setShowPassed(e.target.checked)} className="size-4 accent-cobalt-700" />
-              Show passed checks
-            </label>
-          }
-        >
-          Every check
-        </SectionTitle>
-        {categoryOrder.map((key) => {
-          const list = byCategory.get(key);
-          const category = report.categories.find((c) => c.key === key);
-          if (!list?.length || !category) return null;
-          const scored = isScored(key) && !blocked;
-          return (
-            <section key={key} id={`audit-${key}`} aria-labelledby={`audit-${key}-title`} className="mt-10 scroll-mt-24">
-              <div className="flex items-baseline justify-between gap-4">
-                <h3 id={`audit-${key}-title`} className="font-display text-subheading font-medium text-ink">
-                  {category.label}
-                </h3>
-                {scored ? <span className={cn("text-small font-medium tabular-nums", tone(category.score))}>{category.score ?? "–"}</span> : <span className="text-small text-ink-muted">Not scored</span>}
-              </div>
-              <ul className="mt-4 list-none border-b border-line">
-                {list.map((f) => (
-                  <FindingRow key={f.id} finding={f} />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        )}
       </section>
 
       {/* Next step */}
@@ -510,7 +426,7 @@ export function AuditReportView({ report, performance }: { report: AuditReport; 
         <h2 id="audit-next" className="max-w-[26ch] font-display text-heading font-medium text-balance text-ink">
           {step.title}
         </h2>
-        <p className="mt-4 max-w-measure text-body text-pretty text-ink-soft">{step.body}</p>
+        <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">{step.body}</p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <ButtonLink href="/#contact" size="lg" arrow="right" prefetch={false}>
             Talk to us about it
@@ -519,8 +435,58 @@ export function AuditReportView({ report, performance }: { report: AuditReport; 
             {step.secondary.label}
           </ButtonLink>
         </div>
-        <p className="mt-6 max-w-measure text-small text-pretty text-ink-muted">The contact form will mention which page you audited, so you don’t have to explain it again. Nothing is sent until you send it.</p>
       </section>
+
+      {/* Detail, one tap away */}
+      <div className="mt-section border-b border-line">
+        {!blocked && performance.status === "done" ? (
+          <Fold title="Speed details">
+            <SpeedDetails performance={performance.performance} />
+          </Fold>
+        ) : null}
+        {blocked ? null : (
+          <Fold title="How the page reads">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-8 lg:grid-cols-2">
+              <SearchPreview report={report} />
+              <Facts report={report} />
+            </div>
+          </Fold>
+        )}
+        <Fold title="Search engines and AI assistants" meta="Not scored">
+          <CrawlerTable crawlers={report.crawlers} />
+        </Fold>
+        <Fold title="Every other check" meta={`${counts.pass} passed`}>
+          {CATEGORIES.map(({ key }) => {
+            const list = rest.get(key);
+            const category = report.categories.find((c) => c.key === key);
+            if (!list?.length || !category) return null;
+            return (
+              <section key={key} aria-labelledby={`audit-${key}-title`} className="mt-6 first:mt-0">
+                <h3 id={`audit-${key}-title`} className="text-small font-medium text-ink">
+                  {category.label}
+                </h3>
+                <ul className="mt-2 list-none border-b border-line">
+                  {list.map((f) => (
+                    <FindingRow key={f.id} finding={f} />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </Fold>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 print:hidden">
+        <button type="button" onClick={copy} className={link}>
+          {copied ? "Copied" : "Copy summary"}
+        </button>
+        <button type="button" onClick={() => window.print()} className={link}>
+          Save as PDF
+        </button>
+        <a href={METHODOLOGY} className={link}>
+          How scoring works
+        </a>
+      </div>
     </article>
   );
 }

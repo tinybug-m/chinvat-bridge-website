@@ -121,7 +121,7 @@ export async function POST(request: Request) {
           outcome,
           finalUrl: report.finalUrl,
           score: final.score,
-          detail: report.blocked?.provider ?? (gone.signal.aborted ? "visitor left before the speed test finished" : null),
+          detail: report.blocked?.provider ?? (gone.signal.aborted ? "visitor left before the speed test finished" : final === report && !report.blocked ? "speed not measured" : null),
           durationMs: Date.now() - started,
         });
       } catch (error) {

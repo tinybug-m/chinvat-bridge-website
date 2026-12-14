@@ -217,7 +217,7 @@ export function SeoAuditTool() {
           </Button>
         </div>
         <p id="seo-audit-hint" className="mt-3 text-small text-ink-muted">
-          Free, no sign-up. We read one page, its robots.txt and sitemap, and test a sample of its links.
+          One page, its robots.txt and sitemap, and a sample of links.
         </p>
         {state.status === "error" ? (
           <p id="seo-audit-error" role="alert" className="mt-4 text-small font-medium text-signal-error">
@@ -240,8 +240,8 @@ export function SeoAuditTool() {
       ) : null}
 
       <div ref={resultsRef} tabIndex={-1} className="outline-none" aria-live="polite" aria-busy={running}>
-        {state.status === "running" && state.report ? <AuditReportView report={state.report} performance={state.performance} /> : null}
-        {state.status === "done" ? <AuditReportView report={state.report} performance={state.performance} /> : null}
+        {state.status === "running" && state.report ? <AuditReportView report={state.report} performance={state.performance} onRetry={() => void run(targetRef.current)} /> : null}
+        {state.status === "done" ? <AuditReportView report={state.report} performance={state.performance} onRetry={() => void run(targetRef.current)} /> : null}
       </div>
     </div>
   );

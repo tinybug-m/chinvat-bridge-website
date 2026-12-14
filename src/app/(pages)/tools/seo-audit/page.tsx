@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import { SeoDiagram } from "@/components/home/services/diagrams";
-import { PlateDiagram } from "@/components/home/services/PlateDiagram";
-import { ArticleEnd } from "@/components/insights/ArticleEnd";
 import { SeoAuditTool } from "@/components/seo-audit/SeoAuditTool";
-import { FaqList, LinkList, ServiceSection, TextGrid } from "@/components/services/ServiceBlocks";
+import { Fold } from "@/components/seo-audit/Fold";
 import { JsonLdScripts, breadcrumbJsonLd } from "@/components/services/structured-data";
 import { Container } from "@/components/system/Container";
 import { PageHeader } from "@/components/system/PageHeader";
@@ -15,9 +12,9 @@ import { SHARE_IMAGE } from "@/lib/seo-audit/share";
 
 /*
  * The free SEO audit tool. The page is static; the audit runs through app/api/seo-audit (engine in
- * src/lib/seo-audit). The copy below the tool is the page's indexable content: what the audit
- * checks, what sets it apart, how it scores and its limits, so the page is useful before anyone runs
- * it. Every check is documented in full on ./methodology; keep the two in step.
+ * src/lib/seo-audit). Deliberately minimal: the tool, then what it checks and the questions as
+ * folded rows (still in the HTML, so still indexable). Every check is documented in full on
+ * ./methodology; keep the two in step.
  */
 
 const PATH = "/tools/seo-audit";
@@ -61,30 +58,16 @@ const CHECKS = [
   },
 ];
 
-const DIFFERENT = [
-  {
-    title: "It reads what crawlers read",
-    body: "The HTML your server sends, before any JavaScript runs. That is what every crawler gets first, and all that many AI assistants ever see.",
-  },
-  {
-    title: "It tells AI search from AI training",
-    body: "Blocking a model-training crawler doesn't remove you from ChatGPT or Perplexity search; blocking their search crawlers does. The report keeps the two apart, provider by provider.",
-  },
-  {
-    title: "It says when it couldn't check",
-    body: "If bot protection answers instead of your page, or a link refuses automated checks, you are told so. It is never scored as a failure, and there is no score made up from a challenge page.",
-  },
-  {
-    title: "Problems, recommendations and notes are kept apart",
-    body: "Only confirmed problems and real recommendations move the score. Preferences such as title length or word count are notes, because Google doesn't rank by them.",
-  },
-];
-
 const FAQ = [
+  {
+    question: "What makes it different?",
+    answer:
+      "It reads the HTML your server sends, which is what every crawler gets first. It tells AI search crawlers apart from AI training crawlers. It says plainly when it couldn't check something instead of scoring it as a failure. And only confirmed problems and real recommendations move the score.",
+  },
   {
     question: "How is the score worked out?",
     answer:
-      "Each scored check passes (full credit), is worth improving (half) or is a confirmed problem (none), weighted by how much it matters. Categories are weighted by their effect on search, crawling and indexing most. Notes, checks we couldn't complete, social tags and AI crawler access are reported but not scored. A page that can't be indexed at all (blocked, noindex or an error) scores 40 at most. The methodology page lists every weight.",
+      "Each scored check passes (full credit), is worth improving (half) or is a confirmed problem (none), weighted by how much it matters. Categories are weighted by their effect on search, crawling and indexing most. Notes, checks we couldn't complete, social tags and AI crawler access are reported but not scored. A page that can’t be indexed at all (blocked, noindex or an error) scores 40 at most, and a slow site 70 at most. The methodology page lists every weight.",
   },
   {
     question: "Can ChatGPT, Claude and Perplexity reach my site?",
@@ -122,55 +105,41 @@ export default function SeoAuditPage() {
   const url = `${SITE_URL}${PATH}`;
   return (
     <SiteShell>
-      <PageHeader
-        kicker="Free tool"
-        title="Free SEO audit tool"
-        lede="A website SEO checker that reads a page the way crawlers do: what stops it ranking, and whether search engines and AI assistants can reach it. Scored and explained in plain English, with every check documented."
-        compact
-        aside={
-          <PlateDiagram viewBox="16 40 384 240" loop className="w-full max-w-[28rem] lg:max-w-none print:hidden">
-            <SeoDiagram />
-          </PlateDiagram>
-        }
-      />
+      <PageHeader kicker="Free tool" title="Free SEO audit" lede="What’s stopping your site ranking, in about a minute. No sign-up." compact />
 
-      <section aria-label="Run an audit" className="pt-12 pb-section lg:pt-16">
+      <section aria-label="Run an audit" className="pt-10 pb-section lg:pt-12">
         <Container>
-          <div className="lg:max-w-none">
-            <SeoAuditTool />
-          </div>
+          <SeoAuditTool />
         </Container>
       </section>
 
-      <div className="print:hidden">
-        <ServiceSection id="what-it-checks" title="What the audit checks" intro="A free technical SEO audit of one page and the site-wide signals behind it, each finding with the reason it matters and what to do about it.">
-          <TextGrid items={CHECKS} />
-        </ServiceSection>
-
-        <ServiceSection id="what-sets-it-apart" title="What sets it apart" className="bg-paper-raised">
-          <TextGrid items={DIFFERENT} />
-        </ServiceSection>
-
-        <ServiceSection id="methodology" title="How it works" intro="One page is fetched as a crawler would, then robots.txt, the sitemap, the http and www versions of the domain and a sample of links. Google PageSpeed Insights measures speed. Nothing is stored.">
-          <LinkList
-            items={[
-              { href: `${PATH}/methodology`, title: "The full methodology", reason: "Every check, how it is judged, the scoring weights and caps, the AI crawlers covered and the Google documentation behind each rule." },
-              { href: "/services/seo", title: "Technical SEO, done for you", reason: "The audit reads one page. Our SEO work covers the whole site and measures the result in Search Console." },
-            ]}
-          />
-        </ServiceSection>
-
-        <ServiceSection id="questions" title="Questions" className="bg-paper-raised">
-          <FaqList items={FAQ} />
-        </ServiceSection>
-
-        <ArticleEnd
-          related={[]}
-          title="A page is a start. The site is the job."
-          lede="We audit every page, fix what holds the site back, and report what changes in Search Console."
-          cta="Talk to us about SEO"
-        />
-      </div>
+      {/* Kept in the page for search engines and the curious, folded away for everyone else. */}
+      <section aria-label="About the audit" className="pb-section print:hidden">
+        <Container>
+          <div className="border-b border-line">
+            <Fold title="What it checks">
+              <dl className="grid max-w-measure gap-5">
+                {CHECKS.map((c) => (
+                  <div key={c.title}>
+                    <dt className="text-small font-medium text-ink">{c.title}</dt>
+                    <dd className="mt-1 text-small text-pretty text-ink-soft">{c.body}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Fold>
+            {FAQ.map((item) => (
+              <Fold key={item.question} title={item.question}>
+                <p className="max-w-measure text-body text-pretty text-ink-soft">{item.answer}</p>
+              </Fold>
+            ))}
+          </div>
+          <p className="mt-6 text-small">
+            <a href={`${PATH}/methodology`} className="text-ink-soft underline decoration-line-strong underline-offset-2 hover:text-cobalt-700">
+              Full methodology
+            </a>
+          </p>
+        </Container>
+      </section>
 
       <JsonLdScripts
         data={[
