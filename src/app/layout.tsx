@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { GoogleAnalytics } from "@next/third-parties/google";
 import "./globals.css";
 import { REVEAL_RUNTIME } from "@/components/motion/reveal-runtime";
+import { Analytics } from "@/components/site/Analytics";
 import { JourneyRecorder } from "@/components/site/JourneyRecorder";
 import { SiteLoader } from "@/components/site/loader/SiteLoader";
 import { LOADER_RUNTIME } from "@/components/site/loader/loader-runtime";
@@ -114,9 +114,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         />
         {/* Last, so it reports the page hydrated after every other component has held the loader. */}
         <LoaderGate />
+        {/* Google Analytics on the live site only; no query strings, nothing from /dashboard or /admin. */}
+        {GA_MEASUREMENT_ID && process.env.VERCEL_ENV === "production" && <Analytics id={GA_MEASUREMENT_ID} />}
       </body>
-      {/* Google Analytics on the live site only; loads after hydration (gtag.js). */}
-      {GA_MEASUREMENT_ID && process.env.VERCEL_ENV === "production" && <GoogleAnalytics gaId={GA_MEASUREMENT_ID} />}
     </html>
   );
 }
