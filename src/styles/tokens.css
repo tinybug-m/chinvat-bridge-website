@@ -98,6 +98,13 @@
  */
 :root {
   color-scheme: light dark;
+
+  /* The brand's own colours, the same in both themes: for pictures (plan plates) that keep their palette. */
+  --brand-ink: #0b1a26;
+  --brand-paper: #f6f4ef;
+  --brand-sand: #ece5d6;
+  --brand-azure: #1d75a3;
+  --brand-cobalt: #0b263c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -113,7 +120,6 @@
     --color-line-strong: #3a4955;
     --color-control: #6e7d88; /* 4.1:1 */
 
-    --color-cobalt-900: #cfe6f5;
     --color-cobalt-700: #7cc0ea; /* 8.9:1 */
     --color-cobalt-600: #69b3e0;
     --color-azure-500: #56acdc;
@@ -124,6 +130,13 @@
 
     --color-signal-error: #f2867a;
     --color-signal-success: #6fcf9f;
+  }
+
+  /* A panel that is ink in the light theme (ink ground, paper text) stays a dark panel: raised, not inverted. */
+  .panel-inverse {
+    --color-ink: #1a2731;
+    --color-paper: #eef0ec;
+    box-shadow: inset 0 0 0 1px var(--color-line-strong);
   }
 }
 

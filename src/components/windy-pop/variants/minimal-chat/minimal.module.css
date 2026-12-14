@@ -20,6 +20,9 @@
   --out: #d8ebf7;
   --out-text: var(--color-ink);
   --meta-out: #1d6c96;
+  --surface: #fff; /* raised: avatar, scroll button, composer */
+  --tint: 11 26 38; /* rgb of hover and key fills */
+  --shade: 11 26 38; /* rgb of shadows */
   --radius: 1.1rem;
 
   position: relative;
@@ -35,14 +38,34 @@
   container-type: inline-size;
 }
 
+/* Dark theme: night bubbles, like the messengers people already know. */
+@media (prefers-color-scheme: dark) {
+  .root {
+    --accent: #7cc0ea;
+    --edge: #24323d;
+    --field: #18242e;
+    --field-edge: #3a4955;
+    --error: #f2867a;
+    --ring: 0 0 0 3px rgb(124 192 234 / 0.2);
+
+    --in: #1a2731;
+    --out: #1d4f6e;
+    --out-text: #eef0ec;
+    --meta-out: #a9d6f2;
+    --surface: #1a2731;
+    --tint: 238 240 236;
+    --shade: 0 0 0;
+  }
+}
+
 /* Over the page (the corner dog's chat): a plain sheet, so the page does not show through the words. */
 .root[data-floating] {
   padding: 0.75rem 1rem;
   border-radius: 1.25rem;
   background: var(--color-paper);
   box-shadow:
-    0 0 0 1px rgb(11 26 38 / 0.08),
-    0 24px 60px -24px rgb(11 26 38 / 0.4);
+    0 0 0 1px rgb(var(--shade) / 0.08),
+    0 24px 60px -24px rgb(var(--shade) / 0.4);
 }
 
 .root :focus-visible {
@@ -124,7 +147,7 @@
 @media (hover: hover) {
   .textButton:hover:not(:disabled),
   .iconButton:hover:not(:disabled) {
-    background: rgb(11 26 38 / 0.06);
+    background: rgb(var(--tint) / 0.06);
     color: var(--text);
   }
 }
@@ -160,7 +183,7 @@
   padding: 1.25rem 0.75rem 0.5rem;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgb(11 26 38 / 0.18) transparent;
+  scrollbar-color: rgb(var(--tint) / 0.18) transparent;
   font-size: 0.9688rem;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem);
   mask-image: linear-gradient(to bottom, transparent 0, #000 1.75rem);
@@ -272,7 +295,7 @@
 .bubble code {
   padding: 0 0.25rem;
   border-radius: 0.25rem;
-  background: rgb(11 26 38 / 0.07);
+  background: rgb(var(--tint) / 0.07);
   font-size: 0.875em;
 }
 
@@ -463,9 +486,9 @@
   height: 2.5rem;
   border: 0;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
   color: var(--muted);
-  box-shadow: 0 2px 10px rgb(11 26 38 / 0.18);
+  box-shadow: 0 2px 10px rgb(var(--shade) / 0.18);
   cursor: pointer;
 }
 
@@ -568,12 +591,12 @@
   width: 2.75rem;
   height: 2.75rem;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(11 26 38 / 0.14);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(var(--shade) / 0.14);
 }
 
 .root[data-look="bubbles"] .bubble {
-  filter: drop-shadow(0 1px 1.5px rgb(11 26 38 / 0.16));
+  filter: drop-shadow(0 1px 1.5px rgb(var(--shade) / 0.16));
 }
 
 /* The bot keyboard: a tidy block of keys under the greeting. */
@@ -590,7 +613,7 @@
 
 .root[data-look="bubbles"] .chip {
   border-radius: 0.6rem;
-  background: rgb(11 26 38 / 0.065);
+  background: rgb(var(--tint) / 0.065);
 }
 
 @media (hover: hover) {
@@ -605,15 +628,15 @@
 
 .root[data-look="bubbles"] .field {
   border-radius: 1.5rem;
-  background: #fff;
-  box-shadow: 0 1px 4px rgb(11 26 38 / 0.14);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(var(--shade) / 0.14);
   transition: box-shadow 0.18s;
 }
 
 .root[data-look="bubbles"] .field:focus-within {
   box-shadow:
     0 0 0 1.5px var(--color-azure-400),
-    0 1px 4px rgb(11 26 38 / 0.14);
+    0 1px 4px rgb(var(--shade) / 0.14);
 }
 
 .root[data-look="bubbles"] .send {
@@ -622,7 +645,7 @@
 }
 
 .root[data-look="bubbles"] .send:disabled {
-  background: rgb(11 26 38 / 0.14);
+  background: rgb(var(--tint) / 0.14);
 }
 
 .root[data-look="bubbles"] .note {

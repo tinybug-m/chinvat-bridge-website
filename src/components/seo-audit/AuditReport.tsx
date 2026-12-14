@@ -105,12 +105,12 @@ function SearchPreview({ report }: { report: AuditReport }) {
   const url = new URL(report.finalUrl);
   const crumbs = [url.hostname.replace(/^www\./, ""), ...url.pathname.split("/").filter(Boolean)].join(" › ");
   return (
-    <div className="overflow-hidden rounded-[2px] bg-paper-raised p-5 shadow-[inset_0_0_0_1px_var(--color-line)]" aria-label="Search result preview">
-      {/* Google's own type and colours, so the truncation matches what searchers see. */}
+    <div className="overflow-hidden rounded-[2px] bg-paper-raised p-5 dark:bg-[#202124] shadow-[inset_0_0_0_1px_var(--color-line)]" aria-label="Search result preview">
+      {/* Google's own type and colours (light and dark), so the truncation matches what searchers see. */}
       <div className="max-w-[600px] font-[Arial,sans-serif]">
-        <p className="truncate text-[14px] leading-5 text-[#202124]">{crumbs}</p>
-        <p className="mt-1 truncate text-[20px] leading-[26px] text-[#1a0dab]">{report.facts.title || url.hostname}</p>
-        <p className="mt-1 line-clamp-2 text-[14px] leading-[22px] text-[#4d5156]">
+        <p className="truncate text-[14px] leading-5 text-[#202124] dark:text-[#dadce0]">{crumbs}</p>
+        <p className="mt-1 truncate text-[20px] leading-[26px] text-[#1a0dab] dark:text-[#99c3ff]">{report.facts.title || url.hostname}</p>
+        <p className="mt-1 line-clamp-2 text-[14px] leading-[22px] text-[#4d5156] dark:text-[#bdc1c6]">
           {report.facts.description || <span className="italic">No meta description: Google will pick text from the page.</span>}
         </p>
       </div>

@@ -22,25 +22,25 @@ const TIERS: Tier[] = [
   {
     plate: "foundation",
     colors: {
-      "--plate-ground": "var(--color-slab-end)",
-      "--plate-ink": "var(--color-ink)",
-      "--plate-fill": "var(--color-ink)",
+      "--plate-ground": "var(--brand-sand)",
+      "--plate-ink": "var(--brand-ink)",
+      "--plate-fill": "var(--brand-ink)",
       "--tier": "var(--color-ink-muted)",
     } as CSSProperties,
   },
   {
     plate: "growth",
     colors: {
-      "--plate-ground": "var(--color-azure-500)",
-      "--plate-ink": "var(--color-paper)",
-      "--plate-fill": "var(--color-paper)",
+      "--plate-ground": "var(--brand-azure)",
+      "--plate-ink": "var(--brand-paper)",
+      "--plate-fill": "var(--brand-paper)",
       "--tier": "var(--color-azure-400)",
     } as CSSProperties,
   },
   {
     plate: "scale",
     colors: {
-      "--plate-ground": "var(--color-cobalt-900)",
+      "--plate-ground": "var(--brand-cobalt)",
       "--plate-ink": "var(--color-saffron-300)",
       "--plate-fill": "var(--color-saffron-500)",
       "--tier": "var(--color-saffron-500)",
@@ -93,7 +93,7 @@ export function PricingCard({ plan, index }: PricingCardProps) {
           "-mx-(--pad) md:col-span-2 xl:col-span-1",
           tier.shine
             ? "pc-sheen"
-            : "opacity-55 saturate-50 transition-[opacity,filter] duration-300 group-hover/card:opacity-100 group-hover/card:saturate-100 group-focus-within/card:opacity-100 group-focus-within/card:saturate-100 motion-reduce:transition-none",
+            : "opacity-55 saturate-50 dark:opacity-80 transition-[opacity,filter] duration-300 group-hover/card:opacity-100 group-hover/card:saturate-100 group-focus-within/card:opacity-100 group-focus-within/card:saturate-100 motion-reduce:transition-none",
         )}
       />
 

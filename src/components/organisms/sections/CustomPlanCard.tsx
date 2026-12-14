@@ -24,7 +24,7 @@ export function CustomPlanCard({ content, services }: { content: PricingPage["pl
         } as CSSProperties
       }
       className={cn(
-        "flex flex-col gap-8 bg-ink px-(--pad) pb-8 text-paper",
+        "panel-inverse flex flex-col gap-8 bg-ink px-(--pad) pb-8 text-paper",
         "[--pad:--spacing(5)] sm:[--pad:--spacing(6)] lg:[--pad:--spacing(8)]",
         "md:grid md:grid-cols-12 md:grid-rows-[auto_auto_1fr] md:gap-x-8 md:gap-y-8 lg:pb-10 xl:col-span-3",
       )}

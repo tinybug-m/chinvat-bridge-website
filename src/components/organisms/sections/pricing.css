@@ -19,7 +19,7 @@
   background:
     linear-gradient(var(--color-paper-raised), var(--color-paper-raised)) padding-box,
     var(--material-fill) border-box;
-  box-shadow: 0 32px 64px -36px color-mix(in oklab, var(--color-cobalt-900) 60%, transparent);
+  box-shadow: 0 32px 64px -36px color-mix(in oklab, var(--brand-cobalt) 60%, transparent);
 }
 
 /* A sheen of light across its plate, now and then. */
