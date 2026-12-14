@@ -110,6 +110,13 @@ test.describe("client portal and CRM", ONCE, () => {
     await expect(nav.getByRole("link", { name: /Customers.*unread/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Pat Prospect/ })).toBeVisible();
 
+    // The table has no delete grant, so each run leaves its row in the local database under its own host.
+    const auditHost = `audit-${Date.now()}.example`;
+    await service().from("seo_audit_submissions").insert({ url: `https://www.${auditHost}/`, host: `www.${auditHost}`, outcome: "completed", score: 72 });
+    await nav.getByRole("link", { name: "Audits" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Audits" })).toBeVisible();
+    await expect(page.getByRole("link", { name: auditHost })).toBeVisible();
+
     await nav.getByRole("link", { name: /Customers/ }).click();
     await page.getByLabel("Search").fill("journey");
     await page.getByRole("button", { name: "Filter" }).click();

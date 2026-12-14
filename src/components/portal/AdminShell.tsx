@@ -25,6 +25,7 @@ export async function AdminShell({ admin, title, aside, children }: { admin: Adm
               { href: "/admin", label: "Overview", exact: true },
               { href: "/admin/customers", label: "Customers", badge: counts.unreadMessages },
               { href: "/admin/enquiries", label: "Enquiries", badge: counts.newEnquiries, badgeLabel: "new" },
+              { href: "/admin/audits", label: "Audits" },
               { href: "/admin/team", label: "Team" },
             ]}
           />
