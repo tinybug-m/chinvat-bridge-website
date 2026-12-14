@@ -147,3 +147,179 @@ test("false positives the homepage exposed: title width, CDN cache hits, next/im
   assert.deepEqual(f.dimensions.evidence, ["i.png", "http://cdn.example.com/b.jpg"], "a fill image sized inline is not flagged");
   assert.equal(byId(auditFindings(fetched({ ttfbMs: 1200 }), page, site())).ttfb.severity, "warn");
 });
+
+test("deeper checks: pages across the site, missing pages, canonical targets, sitemap URLs, share image", () => {
+  const page = readPage(HTML, "https://example.com/page");
+  const shared = "Example page about widgets and gadgets for sale";
+  const pages = [
+    { url: "https://example.com/a", title: shared, description: "Same.", h1: "A", canonical: null, noindex: false },
+    { url: "https://example.com/b", title: shared, description: null, h1: null, canonical: null, noindex: false },
+    { url: "https://example.com/c?sort=1", title: shared, description: "C", h1: "C", canonical: "https://example.com/c", noindex: false },
+    { url: "https://example.com/login", title: "Sign in", description: null, h1: null, canonical: null, noindex: true },
+  ];
+  const f = byId(
+    auditFindings(
+      fetched(),
+      page,
+      site({
+        pages,
+        missingPage: { url: "https://example.com/missing", status: 200, finalUrl: "https://example.com/" },
+        canonicalTarget: { url: "https://example.com/old", status: 200, outcome: "ok", redirected: true, noindex: false },
+        ogImage: { url: "https://example.com/og.png", status: 404, outcome: "broken", contentType: "text/html" },
+        sitemapSample: [
+          { url: "https://example.com/x", status: 200, outcome: "ok", redirected: false },
+          { url: "https://example.com/y", status: 404, outcome: "broken", redirected: false },
+          { url: "https://example.com/z", status: 200, outcome: "ok", redirected: true },
+          { url: "https://example.com/w", status: 403, outcome: "restricted", redirected: false },
+        ],
+        linkChecks: [
+          { url: "https://example.com/a", status: 200, internal: true, outcome: "ok", redirected: true },
+          { url: "https://example.com/b", status: 200, internal: true, outcome: "ok", redirected: false },
+        ],
+      }),
+    ),
+  );
+  assert.equal(f["titles-unique"].severity, "fail", "all three comparable pages share a title");
+  assert.match(f["titles-unique"].title, /^3 of the 3 /, "noindex pages and pages canonicalised elsewhere are left out");
+  assert.equal(f["sampled-basics"].severity, "warn");
+  assert.equal(f["missing-pages"].severity, "warn");
+  assert.match(f["missing-pages"].title, /homepage/);
+  assert.equal(f["canonical-target"].severity, "warn", "a redirecting canonical is a recommendation");
+  assert.equal(f["og-image-live"].severity, "fail");
+  assert.equal(f["sitemap-health"].severity, "fail");
+  assert.equal(f["sitemap-health"].evidence.length, 2, "a refused sitemap URL is not held against the site");
+  assert.equal(f["internal-redirects"].severity, "warn");
+  assert.equal(f["links-noindex"].severity, "info");
+
+  const healthy = byId(
+    auditFindings(
+      fetched(),
+      page,
+      site({
+        missingPage: { url: "https://example.com/missing", status: 404, finalUrl: "https://example.com/missing" },
+        canonicalTarget: { url: "https://example.com/other", status: 403, outcome: "restricted", redirected: false, noindex: false },
+        sitemapSample: [{ url: "https://example.com/x", status: 200, outcome: "ok", redirected: false }],
+      }),
+    ),
+  );
+  assert.equal(healthy["missing-pages"].severity, "pass");
+  assert.equal(healthy["sitemap-health"].severity, "pass");
+  assert.equal(healthy["canonical-target"].severity, "unverified", "a refusal is not a failure");
+  assert.equal(healthy["titles-unique"], undefined, "no comparison without sampled pages");
+
+  const challenged = byId(auditFindings(fetched({ blocked: { kind: "challenge", provider: "Cloudflare" } }), null, site({ missingPage: { url: "x", status: 200, finalUrl: "x" } })));
+  assert.equal(challenged["missing-pages"], undefined, "nothing is judged behind bot protection");
+});
+
+test("deeper checks: placeholder titles and text, poor alt text, blocked scripts, notes that don't score", () => {
+  const html = HTML.replace("<title>Example page about widgets and gadgets for sale</title>", "<title>Home | Acme</title>")
+    .replace('<img src="a.jpg" alt="A"', '<img src="a.jpg" alt="IMG_2041.jpg"')
+    .replace("<p>", '<script src="/assets/app.js"></script><p>Lorem ipsum dolor sit amet. ');
+  const page = readPage(html, "https://example.com/Some_Page");
+  assert.deepEqual(page.renderResources, ["https://example.com/assets/app.js"]);
+  const f = byId(auditFindings(fetched({ finalUrl: "https://example.com/Some_Page" }), page, site({ robots: { url: "x", status: 200, text: "User-agent: *\nDisallow: /assets/" } })));
+  assert.equal(f.title.severity, "warn", "“Home | Acme” is a placeholder before the brand");
+  assert.equal(f["placeholder-text"].severity, "fail");
+  assert.equal(f["alt-quality"].severity, "warn");
+  assert.equal(f["robots-resources"].severity, "fail");
+  assert.equal(f.url.severity, "info");
+  assert.equal(f.url.weight, 0, "URL style is a note, not a score");
+
+  const ok = byId(auditFindings(fetched(), readPage(HTML, "https://example.com/page"), site()));
+  for (const id of ["placeholder-text", "title-stuffing", "url"]) assert.equal(ok[id], undefined, id);
+  assert.deepEqual(ok["alt-quality"].evidence, ['alt="A" on a.jpg'], "only the fixture's alt that repeats its file name");
+  assert.equal(ok["robots-resources"], undefined, "no own scripts, nothing to judge");
+  const stuffed = byId(auditFindings(fetched(), readPage(HTML.replace(/<title>[^<]*<\/title>/, "<title>Plumber London | Best Plumber | Cheap Plumber</title>"), "https://example.com/page"), site()));
+  assert.equal(stuffed["title-stuffing"].severity, "warn");
+});
+
+test("PageSpeed: Lighthouse SEO failures are reported under Technical and replaced on rescoring", async () => {
+  const { performanceFindings, PSI_FINDING_IDS } = await import("../../src/lib/seo-audit/checks.ts");
+  const findings = byId(
+    performanceFindings({
+      strategy: "mobile",
+      scores: { performance: 95, accessibility: 90, bestPractices: 90, seo: 92 },
+      lab: [],
+      field: null,
+      opportunities: [],
+      seoIssues: ["Links are not crawlable"],
+    }),
+  );
+  assert.equal(findings["lighthouse-seo"].severity, "warn", "a failed check is a recommendation even at 92");
+  assert.equal(findings["lighthouse-seo"].category, "technical");
+  assert.deepEqual(findings["lighthouse-seo"].evidence, ["Links are not crawlable"]);
+  for (const id of Object.keys(findings)) assert.ok(PSI_FINDING_IDS.has(id), id);
+});
+
+test("deeper checks: certificate, analytics, tap-to-call, local markup, images, duplicates at other addresses", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const html = HTML.replace("<p>", '<p>Call 01204 534455. Unit 4, Bolton BL1 2AB. © 2011 Example. ').replace('<img src="a.jpg" alt="A"', '<img src="/img/slidebg1.jpg" alt="slidebg1"');
+  const page = readPage(html, "https://example.com/");
+  assert.deepEqual(page.phones, ["01204 534455"]);
+  assert.equal(page.postcode, "BL1 2AB");
+  assert.equal(page.copyrightYear, 2011);
+  assert.deepEqual(page.analytics, []);
+  const f = byId(
+    auditFindings(
+      fetched({ finalUrl: "https://example.com/", certificateExpires: new Date(Date.now() + 3 * day).toISOString() }),
+      page,
+      site({
+        images: [
+          { url: "https://example.com/img/slidebg1.jpg", status: 200, outcome: "ok", contentType: "image/jpeg", bytes: 2_400_000 },
+          { url: "https://example.com/i.png", status: 404, outcome: "broken", contentType: "text/html", bytes: null },
+        ],
+        variants: [{ url: "https://example.com/index.htm", status: 200, outcome: "ok", redirected: false, finalUrl: "https://example.com/index.htm", canonical: null }],
+      }),
+    ),
+  );
+  assert.equal(f.certificate.severity, "fail");
+  assert.equal(f.analytics.severity, "warn");
+  assert.equal(f.analytics.weight, 0, "measurement is advice, not a ranking factor");
+  assert.equal(f["tap-to-call"].severity, "warn");
+  assert.equal(f["schema-local"].severity, "warn");
+  assert.equal(f["copyright-year"].severity, "info");
+  assert.equal(f["images-broken"].severity, "fail");
+  assert.match(f["images-heavy"].evidence[0], /^2\.4 MB /);
+  assert.equal(f["alt-quality"].severity, "warn", "alt that repeats the file name describes nothing");
+  assert.equal(f["url-variants"].severity, "warn");
+
+  const tidy = readPage(
+    HTML.replace("</head>", '<script async src="https://www.googletagmanager.com/gtag/js?id=G-ABC123"></script></head>').replace("<p>", '<p><a href="tel:+441204534455">01204 534455</a> '),
+    "https://example.com/",
+  );
+  const g = byId(
+    auditFindings(
+      fetched({ finalUrl: "https://example.com/", certificateExpires: new Date(Date.now() + 60 * day).toISOString() }),
+      tidy,
+      site({ variants: [{ url: "https://example.com/index.html", status: 200, outcome: "ok", redirected: true, finalUrl: "https://example.com/", canonical: null }] }),
+    ),
+  );
+  assert.equal(g.certificate.severity, "pass");
+  assert.equal(g.analytics.severity, "pass");
+  assert.equal(g["tap-to-call"], undefined);
+  assert.equal(g["url-variants"].severity, "pass");
+  assert.deepEqual(readPage(HTML.replace("</head>", "<script>_gaq.push(['_setAccount', 'UA-12345-1']);</script></head>"), "https://example.com/").analytics, ["Universal Analytics"]);
+});
+
+test("scoring: the bare minimum earns nothing, and caps keep the label honest", async () => {
+  const { scoreCap, averageScore, MOBILE_CAP, NOT_GOOD_CAP, MANY_PROBLEMS_CAP } = await import("../../src/lib/seo-audit/score.ts");
+  const finding = (id, category, severity, weight = 4) => ({ id, category, severity, weight, title: "", detail: "" });
+  const baseline = [finding("status", "indexing", "pass", 10), finding("noindex", "indexing", "pass", 10), finding("canonical", "indexing", "warn", 4)];
+  assert.equal(categoryScores(baseline).find((c) => c.key === "indexing").score, 50, "passing the entry requirements adds no credit");
+
+  const fast = [finding("lighthouse", "performance", "pass", 10), finding("title", "content", "pass", 10)];
+  assert.equal(scoreCap(fast), null);
+  const notMobile = [...fast, finding("viewport", "technical", "fail", 7)];
+  assert.equal(scoreCap(notMobile).limit, MOBILE_CAP);
+  assert.ok(overallScore(categoryScores(notMobile), notMobile) <= MOBILE_CAP, "a fast page that isn't set up for phones isn't good");
+
+  const three = [...fast, ...["a", "b", "c"].map((id) => finding(id, "links", "fail"))];
+  assert.equal(scoreCap(three).limit, NOT_GOOD_CAP);
+  const five = [...fast, ...["a", "b", "c", "d", "e"].map((id) => finding(id, "links", "fail"))];
+  assert.equal(scoreCap(five).limit, MANY_PROBLEMS_CAP);
+  const many = [...fast, ...Array.from({ length: 10 }, (_, i) => finding(`w${i}`, "content", "warn"))];
+  assert.equal(scoreCap(many).limit, NOT_GOOD_CAP);
+  const unscored = [...fast, ...Array.from({ length: 12 }, (_, i) => finding(`n${i}`, "social", "warn"))];
+  assert.equal(scoreCap(unscored), null, "unscored categories never trigger a cap");
+  assert.equal(averageScore(categoryScores(fast)), 100);
+});

@@ -88,6 +88,8 @@ export interface PerformanceReport {
   field: { scope: "url" | "origin"; overall: "good" | "average" | "poor" | null; metrics: Metric[] } | null;
   /** Lighthouse opportunities and diagnostics that failed, biggest first. */
   opportunities: { title: string; savings: string | null }[];
+  /** Lighthouse SEO audits this page fails (titles), e.g. tap targets or uncrawlable links. */
+  seoIssues?: string[];
 }
 
 /** Bot protection or a refusal answered instead of the page: what we saw, so the report can say so. */
@@ -126,6 +128,8 @@ export interface AuditReport {
   score: number | null;
   /** Set when bot protection or a refusal answered instead of the page. */
   blocked?: Blocked;
+  /** Set when a cap held the score below what the categories average (lib/seo-audit/score.ts). */
+  capped?: { limit: number; reason: string };
   /** robots.txt permissions for search engines and AI assistants, for this page. */
   crawlers: CrawlerAccess[];
   categories: CategoryScore[];

@@ -5,6 +5,7 @@ import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { Readable } from "node:stream";
+import type { TLSSocket } from "node:tls";
 import { SITE_URL } from "@/lib/constants";
 import { checkUrl, isPublicAddress } from "./url";
 import type { RedirectHop } from "./types";
@@ -21,7 +22,8 @@ export const USER_AGENT = `Mozilla/5.0 (compatible; ChinvatBridgeSEOAudit/1.0; +
 
 export class FetchFailure extends Error {
   constructor(
-    readonly code: "blocked" | "dns" | "timeout" | "network" | "too_many_redirects" | "tls",
+    /** refused: the server dropped the connection without answering, usually bot protection. */
+    readonly code: "blocked" | "dns" | "timeout" | "network" | "refused" | "too_many_redirects" | "tls",
     message: string,
   ) {
     super(message);
@@ -59,6 +61,8 @@ export interface FetchResponse {
   transferBytes: number;
   /** Time to the response headers. */
   ttfbMs: number;
+  /** For https: when the server's certificate expires (ISO), as presented on this connection. */
+  certificateExpires?: string;
   totalMs: number;
 }
 
@@ -107,6 +111,13 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
       },
       (response) => {
         const ttfbMs = performance.now() - started;
+        let certificateExpires: string | undefined;
+        const socket = response.socket as TLSSocket;
+        if (typeof socket?.getPeerCertificate === "function") {
+          const validTo = socket.getPeerCertificate()?.valid_to;
+          const expires = validTo ? new Date(validTo) : null;
+          if (expires && !Number.isNaN(expires.getTime())) certificateExpires = expires.toISOString();
+        }
         const headers: Record<string, string> = {};
         for (const [name, value] of Object.entries(response.headers)) {
           if (value !== undefined) headers[name] = Array.isArray(value) ? value.join(name === "set-cookie" ? "\n" : ", ") : value;
@@ -130,6 +141,7 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
             transferBytes,
             ttfbMs: Math.round(ttfbMs),
             totalMs: Math.round(performance.now() - started),
+            ...(certificateExpires ? { certificateExpires } : {}),
           });
         };
         if (options.method === "HEAD") return finish();
@@ -162,6 +174,17 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
       }
       if (/CERT|SSL|TLS/i.test(error.code ?? "") || /certificate|ssl|tls/i.test(error.message)) {
         return fail(new FetchFailure("tls", `The site’s HTTPS certificate was rejected: ${error.message}.`));
+      }
+      // A reset once connected is a server or firewall hanging up on us, not a site that's down. Hosts'
+      // bot protection (SiteGround, Wordfence, firewall rules) does this to unknown automated visitors
+      // while letting verified search crawlers through.
+      if (error.code === "ECONNRESET" || error.code === "EPIPE") {
+        return fail(
+          new FetchFailure(
+            "refused",
+            "The server hung up on our request without answering. The site is probably up: some hosts' bot protection drops unknown automated visitors like this audit while letting Google's crawler through. Google Search Console's URL Inspection shows what Googlebot gets.",
+          ),
+        );
       }
       fail(new FetchFailure("network", `The site could not be reached (${error.code ?? error.message}).`));
     });

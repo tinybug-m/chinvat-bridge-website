@@ -48,7 +48,7 @@ interface PsiResponse {
   loadingExperience?: { id?: string; overall_category?: string; metrics?: Record<string, { percentile?: number; category?: string }>; origin_fallback?: boolean };
   originLoadingExperience?: PsiResponse["loadingExperience"];
   lighthouseResult?: {
-    categories?: Record<string, { score?: number | null }>;
+    categories?: Record<string, { score?: number | null; auditRefs?: { id: string; weight?: number }[] }>;
     audits?: Record<string, LighthouseAudit>;
   };
 }
@@ -97,8 +97,13 @@ export async function runPageSpeed(url: string, signal?: AbortSignal): Promise<P
     .slice(0, 6)
     .map((a) => ({ title: a.title ?? "", savings: `≈ ${(savingsMs(a) / 1000).toFixed(1)} s` }));
 
+  const seoIssues = (lighthouse?.categories?.seo?.auditRefs ?? [])
+    .filter((ref) => (ref.weight ?? 0) > 0 && audits[ref.id]?.score === 0)
+    .map((ref) => audits[ref.id]?.title ?? ref.id);
+
   return {
     strategy: "mobile",
+    seoIssues,
     scores: {
       performance: pct(lighthouse?.categories?.performance?.score),
       accessibility: pct(lighthouse?.categories?.accessibility?.score),

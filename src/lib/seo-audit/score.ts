@@ -6,10 +6,18 @@ import type { CategoryKey, CategoryScore, Finding } from "./types";
  * and checks we couldn't complete never move the score. The overall score weights the categories by
  * how much they matter for search; social sharing and AI assistants' access are reported but carry no
  * weight (sharing isn't search, and there is no defensible "AI visibility" number). A critical failure
- * (the page can't be indexed at all) caps the overall score at 40, however tidy the rest is. A slow
- * site (poor Core Web Vitals for real visitors, or a Lighthouse mobile score in Google's red band,
- * under 50) caps it at 70: a page visitors abandon while it loads is not a "good" page. A page
- * we couldn't read (bot protection) gets no score. The methodology page explains each weight.
+ * (the page can't be indexed at all) caps the overall score at 40, however tidy the rest is.
+ *
+ * Meeting the bare minimum earns nothing: answering 200, allowing indexing, letting Googlebot in and
+ * using HTTPS are entry requirements every live site meets, so their passes carry no credit (failing
+ * them still costs, and caps the score). Otherwise every working site started with a head start that
+ * hid its real problems.
+ *
+ * Caps (scoreCap) keep the label honest when averages would flatter: a page that isn't set up for
+ * phones (Google indexes the mobile version), a slow one, one with several confirmed problems or a
+ * long list of things to improve can't be called "Good", however fast or tidy the rest is. The
+ * report names the cap. A page we couldn't read (bot protection) gets no score. The methodology
+ * page explains each weight and cap.
  * Pure, so tests run it directly.
  */
 
@@ -31,12 +39,24 @@ export const isScored = (key: CategoryKey) => (CATEGORIES.find((c) => c.key === 
 const CREDIT = { pass: 1, warn: 0.5, fail: 0 } as const;
 export const CRITICAL_CAP = 40;
 export const SLOW_CAP = 70;
+export const MOBILE_CAP = 60;
+/** Highest score that still reads "Needs work" rather than "Good" (see scoreLabel). */
+export const NOT_GOOD_CAP = 74;
+export const MANY_PROBLEMS_CAP = 59;
+/** Confirmed problems (and recommendations) at which those caps apply. */
+export const PROBLEMS_FOR_NOT_GOOD = 3;
+export const PROBLEMS_FOR_MANY = 5;
+export const RECOMMENDATIONS_FOR_NOT_GOOD = 10;
+/** Entry requirements: failing them costs, passing them earns nothing. */
+const BASELINE_IDS = new Set(["status", "noindex", "robots", "content-type", "https"]);
 /** Findings whose failure means the site is slow for visitors (see SLOW_CAP). */
 const SLOW_IDS = new Set(["cwv", "lighthouse"]);
 
 export function categoryScores(findings: Finding[]): CategoryScore[] {
   return CATEGORIES.map(({ key, label }) => {
-    const scored = findings.filter((f) => f.category === key && (f.severity === "pass" || f.severity === "warn" || f.severity === "fail") && f.weight > 0);
+    const scored = findings.filter(
+      (f) => f.category === key && (f.severity === "pass" || f.severity === "warn" || f.severity === "fail") && f.weight > 0 && !(f.severity === "pass" && BASELINE_IDS.has(f.id)),
+    );
     const counts = { pass: 0, warn: 0, fail: 0 };
     let earned = 0;
     let possible = 0;
@@ -50,7 +70,8 @@ export function categoryScores(findings: Finding[]): CategoryScore[] {
   });
 }
 
-export function overallScore(categories: CategoryScore[], findings: Finding[]): number {
+/** The categories' weighted average, before any cap. */
+export function averageScore(categories: CategoryScore[]): number {
   let total = 0;
   let weights = 0;
   for (const category of categories) {
@@ -60,10 +81,31 @@ export function overallScore(categories: CategoryScore[], findings: Finding[]): 
     total += category.score * weight;
     weights += weight;
   }
-  const score = weights > 0 ? Math.round(total / weights) : 0;
-  if (findings.some((f) => f.critical && f.severity === "fail")) return Math.min(score, CRITICAL_CAP);
-  if (findings.some((f) => SLOW_IDS.has(f.id) && f.severity === "fail")) return Math.min(score, SLOW_CAP);
-  return score;
+  return weights > 0 ? Math.round(total / weights) : 0;
+}
+
+export function overallScore(categories: CategoryScore[], findings: Finding[]): number {
+  const score = averageScore(categories);
+  const cap = scoreCap(findings);
+  return cap ? Math.min(score, cap.limit) : score;
+}
+
+/** The lowest cap that applies to these findings, with the reason the report shows; null when none does. */
+export function scoreCap(findings: Finding[]): { limit: number; reason: string } | null {
+  const counted = findings.filter((f) => f.weight > 0 && isScored(f.category));
+  const problems = counted.filter((f) => f.severity === "fail").length;
+  const recommendations = counted.filter((f) => f.severity === "warn").length;
+  const caps: { limit: number; reason: string }[] = [];
+  if (findings.some((f) => f.critical && f.severity === "fail")) caps.push({ limit: CRITICAL_CAP, reason: "Search engines can't index the page as it stands, so nothing else counts for much until that is fixed." });
+  if (problems >= PROBLEMS_FOR_MANY) caps.push({ limit: MANY_PROBLEMS_CAP, reason: `${problems} confirmed problems: the score can't go above ${MANY_PROBLEMS_CAP} until some are fixed.` });
+  if (findings.some((f) => f.id === "viewport" && f.severity === "fail"))
+    caps.push({ limit: MOBILE_CAP, reason: `The page isn't set up for phones. Google indexes the mobile version of pages, so the score can't go above ${MOBILE_CAP} until it is.` });
+  if (findings.some((f) => SLOW_IDS.has(f.id) && f.severity === "fail")) caps.push({ limit: SLOW_CAP, reason: `The page is slow for visitors on phones, so the score can't go above ${SLOW_CAP}.` });
+  if (problems >= PROBLEMS_FOR_NOT_GOOD && problems < PROBLEMS_FOR_MANY) caps.push({ limit: NOT_GOOD_CAP, reason: `${problems} confirmed problems: a page can't rate “Good” until they are fixed.` });
+  if (findings.some((f) => f.id === "words" && f.severity === "warn" && f.weight > 0))
+    caps.push({ limit: NOT_GOOD_CAP, reason: "The page has almost no text, so search engines have little to understand it by: it can't rate “Good” until it says what you offer." });
+  if (recommendations >= RECOMMENDATIONS_FOR_NOT_GOOD) caps.push({ limit: NOT_GOOD_CAP, reason: `${recommendations} things to improve: a page can't rate “Good” with that many basics missing.` });
+  return caps.sort((a, b) => a.limit - b.limit)[0] ?? null;
 }
 
 const SEVERITY_ORDER = { fail: 0, warn: 1, unverified: 2, info: 3, pass: 4 } as const;

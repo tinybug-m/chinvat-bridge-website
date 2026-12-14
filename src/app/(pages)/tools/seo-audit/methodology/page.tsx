@@ -10,7 +10,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { SHARE_IMAGE } from "@/lib/seo-audit/share";
 import { CRAWLERS } from "@/lib/seo-audit/crawlers";
 import { METHOD_SECTIONS, METHOD_UPDATED } from "@/lib/seo-audit/methodology";
-import { CATEGORIES, CRITICAL_CAP, SLOW_CAP } from "@/lib/seo-audit/score";
+import { CATEGORIES, CRITICAL_CAP, MANY_PROBLEMS_CAP, MOBILE_CAP, NOT_GOOD_CAP, PROBLEMS_FOR_MANY, PROBLEMS_FOR_NOT_GOOD, RECOMMENDATIONS_FOR_NOT_GOOD, SLOW_CAP } from "@/lib/seo-audit/score";
 
 /*
  * How the free SEO audit works, check by check: rendered from lib/seo-audit/methodology.ts (the
@@ -75,7 +75,7 @@ export default function MethodologyPage() {
         id="scoring"
         title="How the score is worked out"
         className="bg-paper-raised"
-        intro={`Within a category, each scored check earns its weight in full when it passes, half when it is worth improving and nothing for a confirmed problem. The overall score weights the categories below. A critical problem (the page can't be indexed at all) caps it at ${CRITICAL_CAP}; a slow site (poor Core Web Vitals for real visitors, or a Lighthouse mobile score under 50) caps it at ${SLOW_CAP}. When bot protection answers instead of the page there is no score at all, rather than one worked out from a challenge page.`}
+        intro={`Within a category, each scored check earns its weight in full when it passes, half when it is worth improving and nothing for a confirmed problem. Meeting the bare minimum earns nothing: answering 200, allowing indexing, letting Googlebot in and using HTTPS are requirements every live site meets, so passing them adds no credit (failing them costs). The overall score weights the categories below, and caps keep the label honest when an average would flatter: a critical problem (the page can't be indexed at all) caps it at ${CRITICAL_CAP}; ${PROBLEMS_FOR_MANY} or more confirmed problems at ${MANY_PROBLEMS_CAP}; a page not set up for phones (no viewport) at ${MOBILE_CAP}; a slow site (poor Core Web Vitals for real visitors, or a Lighthouse mobile score under 50) at ${SLOW_CAP}; ${PROBLEMS_FOR_NOT_GOOD} or more confirmed problems, ${RECOMMENDATIONS_FOR_NOT_GOOD} or more things to improve, or a page with almost no text, at ${NOT_GOOD_CAP}, below “Good”. The report says when a cap applies and why. When bot protection answers instead of the page there is no score at all, rather than one worked out from a challenge page.`}
       >
         <table className="w-full border-b border-line text-small">
           <caption className="sr-only">Category weights in the overall score</caption>

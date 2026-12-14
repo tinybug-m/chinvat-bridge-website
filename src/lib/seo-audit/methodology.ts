@@ -26,7 +26,7 @@ export interface MethodSection {
 
 const GOOGLE = "https://developers.google.com/search/docs";
 
-export const METHOD_UPDATED = "2026-12-06";
+export const METHOD_UPDATED = "2026-12-14";
 
 export const METHOD_SECTIONS: MethodSection[] = [
   {
@@ -73,6 +73,12 @@ export const METHOD_SECTIONS: MethodSection[] = [
         source: { label: "Google: how Google interprets robots.txt", href: `${GOOGLE}/crawling-indexing/robots/robots_txt` },
       },
       {
+        ids: ["robots-resources"],
+        name: "Scripts and stylesheets Google needs",
+        judged: "When robots.txt lets Googlebot crawl the page, we test the page's own scripts and stylesheets against the same rules. Blocking any of them is a problem: Google renders pages like a browser and may see a broken page without them.",
+        source: { label: "Google: JavaScript SEO basics", href: `${GOOGLE}/crawling-indexing/javascript/javascript-seo-basics` },
+      },
+      {
         ids: ["sitemap", "sitemap-robots", "sitemap-page"],
         name: "XML sitemap",
         judged:
@@ -80,10 +86,29 @@ export const METHOD_SECTIONS: MethodSection[] = [
         source: { label: "Google: sitemaps overview", href: `${GOOGLE}/crawling-indexing/sitemaps/overview` },
       },
       {
+        ids: ["sitemap-health", "sitemap-conflict"],
+        name: "Sitemap URLs",
+        judged:
+          "We test up to 10 URLs spread through the sitemap (through its first child sitemap when it is an index). Any that is missing (404 or 410) is a problem; any that redirects is a recommendation; refusals and timeouts are left out. A sitemap that lists this page while the page says noindex or names another canonical is a recommendation.",
+        source: { label: "Google: build and submit a sitemap", href: `${GOOGLE}/crawling-indexing/sitemaps/build-sitemap` },
+      },
+      {
         ids: ["canonical", "canonical-https"],
         name: "Canonical URL",
         judged:
           "From the link tag or the Link header. Conflicting canonicals are a problem (Google ignores them all). None, one pointing elsewhere, or one differing only by protocol, www or a trailing slash, is a recommendation. Tracking parameters (utm_*, gclid, fbclid, msclkid and similar) are ignored: a canonical that drops them is correct. Other query parameters count, because they may choose a different page.",
+        source: { label: "Google: consolidate duplicate URLs", href: `${GOOGLE}/crawling-indexing/consolidate-duplicate-urls` },
+      },
+      {
+        ids: ["canonical-target"],
+        name: "Where the canonical points",
+        judged: "When the canonical names another URL (other than by dropping tracking parameters), we fetch it. Missing (404 or 410) or marked noindex is a problem; a redirect is a recommendation; a refusal or timeout is reported as not checked.",
+        source: { label: "Google: consolidate duplicate URLs", href: `${GOOGLE}/crawling-indexing/consolidate-duplicate-urls` },
+      },
+      {
+        ids: ["url-variants"],
+        name: "The same page at other addresses",
+        judged: "We request the index files the page links to for its own folder (such as /index.html beside /) and, for inner pages, the address with or without its trailing slash. One that answers 200 without redirecting here or naming this page as canonical is a recommendation; refusals are left out.",
         source: { label: "Google: consolidate duplicate URLs", href: `${GOOGLE}/crawling-indexing/consolidate-duplicate-urls` },
       },
       {
@@ -96,6 +121,12 @@ export const METHOD_SECTIONS: MethodSection[] = [
         ids: ["soft-404"],
         name: "Soft 404",
         judged: "A recommendation, not scored, when a page answering 200 has a title or main heading saying it wasn't found (404, “page not found”) and under 400 words. An article about 404 errors can trip it, so it never moves the score.",
+        source: { label: "Google: soft 404 errors", href: `${GOOGLE}/crawling-indexing/http-network-errors#soft-404-errors` },
+      },
+      {
+        ids: ["missing-pages"],
+        name: "Missing pages answer 404",
+        judged: "We request a made-up address on the site. A 404 or 410 passes. A 200, directly or after a redirect (often to the homepage), is a recommendation: Google treats such pages as soft 404s. Bot protection answering is left out, since it says nothing about the site's own 404s.",
         source: { label: "Google: soft 404 errors", href: `${GOOGLE}/crawling-indexing/http-network-errors#soft-404-errors` },
       },
     ],
@@ -135,7 +166,20 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["title", "title-multiple"],
         name: "Title",
-        judged: "No title is a problem. A placeholder title (Home, Untitled, Index) is a recommendation. More than one title tag is a recommendation.",
+        judged: "No title is a problem. A placeholder title (Home, Untitled, Index, a framework's default such as “React App”), alone or before the brand (“Home | Acme”), is a recommendation. More than one title tag is a recommendation.",
+        source: { label: "Google: title links", href: `${GOOGLE}/appearance/title-link` },
+      },
+      {
+        ids: ["title-stuffing"],
+        name: "Repeated words in the title",
+        judged: "A recommendation when one word (of three letters or more, common words aside) appears three or more times in the title.",
+        source: { label: "Google: spam policies (keyword stuffing)", href: `${GOOGLE}/essentials/spam-policies#keyword-stuffing` },
+      },
+      {
+        ids: ["titles-unique", "descriptions-unique", "sampled-basics"],
+        name: "Across the site",
+        judged:
+          "We read up to 8 of the internal pages the page links to (indexable ones that name themselves as canonical) and compare them with it, when there are at least three pages to compare. A title shared by half or more of them is a problem, since a template is setting it; fewer shared titles are a recommendation. Shared meta descriptions, and linked pages without a title, description or H1, are recommendations.",
         source: { label: "Google: title links", href: `${GOOGLE}/appearance/title-link` },
       },
       {
@@ -156,9 +200,25 @@ export const METHOD_SECTIONS: MethodSection[] = [
         source: { label: "Google: SEO starter guide", href: `${GOOGLE}/fundamentals/seo-starter-guide` },
       },
       {
+        ids: ["title-h1"],
+        name: "Title and main heading",
+        judged: "A note when the title and the first non-empty H1 share no words (common words aside). Google draws on the main heading when it rewrites titles.",
+        source: { label: "Google: title links", href: `${GOOGLE}/appearance/title-link` },
+      },
+      {
         ids: ["words"],
         name: "Text in the HTML",
-        judged: "The number of words in the HTML as served, as a note. Very little text points to the JavaScript rendering check under Technical.",
+        judged: "The number of words in the HTML as served. Under 100 is a recommendation and keeps the score below “Good”: there is almost nothing to understand the page from. From 100 up it is a note, because Google ranks no word count. Very little text also points to the JavaScript rendering check under Technical.",
+      },
+      {
+        ids: ["placeholder-text"],
+        name: "Placeholder text",
+        judged: "A problem when the page's text still contains template copy: “Lorem ipsum”, “dolor sit amet”, WordPress's default tagline, first post or sample page, or “your company name here”.",
+      },
+      {
+        ids: ["copyright-year"],
+        name: "Copyright year",
+        judged: "A note when the latest year in a copyright notice is three or more years ago. It doesn't affect ranking; visitors read it as a sign the site isn't maintained.",
       },
       {
         ids: ["lang", "keywords"],
@@ -207,10 +267,31 @@ export const METHOD_SECTIONS: MethodSection[] = [
         source: { label: "web.dev: mixed content", href: "https://web.dev/articles/what-is-mixed-content" },
       },
       {
+        ids: ["certificate"],
+        name: "HTTPS certificate expiry",
+        judged: "Read from the connection. Expired or under 7 days left is a problem; under 14 days is a recommendation (automatic renewal normally runs about 30 days ahead, so this close usually means it is failing). Otherwise it passes without counting.",
+      },
+      {
         ids: ["rendering"],
         name: "JavaScript-only content",
         judged: "A recommendation when the HTML as served has under 80 words and three or more scripts: the content probably appears only after JavaScript runs, which Google handles later and many other crawlers and AI assistants don't handle at all.",
         source: { label: "Google: JavaScript SEO basics", href: `${GOOGLE}/crawling-indexing/javascript/javascript-seo-basics` },
+      },
+      {
+        ids: ["url"],
+        name: "Readable URL",
+        judged: "A note for uppercase letters, underscores or more than 115 characters in the address. Not scored: it isn't a ranking problem, and an established URL isn't worth changing for it.",
+        source: { label: "Google: URL structure", href: `${GOOGLE}/crawling-indexing/url-structure` },
+      },
+      {
+        ids: ["lighthouse-seo"],
+        name: "Lighthouse SEO checks",
+        judged: "From the same PageSpeed run: Lighthouse's SEO checks on the rendered page, listed by name when they fail. Under 50 is a problem; under 90, or any failed check, is a recommendation.",
+      },
+      {
+        ids: ["analytics"],
+        name: "Analytics",
+        judged: "Recognises Google Analytics 4, Tag Manager, Plausible, Fathom, Matomo, Clarity, Cloudflare and Vercel Analytics and others in the HTML as served. None, or only Universal Analytics (switched off by Google in 2023 and 2024), is a recommendation, not scored: measuring doesn't change rankings, but without it nobody can see whether SEO is working. Tags a consent tool adds later aren't visible.",
       },
     ],
   },
@@ -236,7 +317,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
   {
     key: "links",
     title: "Links",
-    intro: "The page's links, and up to 20 internal and 10 external ones tested (followed links only).",
+    intro: "The page's links, and up to 20 internal and 10 external ones tested (followed links only); the first 8 internal ones are read in full for the site-wide comparisons under On-page content.",
     checks: [
       {
         ids: ["broken"],
@@ -254,6 +335,16 @@ export const METHOD_SECTIONS: MethodSection[] = [
         name: "Link text and internal links",
         judged: "No internal links, links with no text, generic text (“click here”, “read more”), nofollow on your own links, or internal links to http://: each a recommendation.",
       },
+      {
+        ids: ["internal-redirects", "links-noindex"],
+        name: "Redirected and noindex links",
+        judged: "Internal links we checked that reach their page through a redirect are a recommendation. Linked pages we read that say noindex are a note: often deliberate (sign-in, thank-you pages).",
+      },
+      {
+        ids: ["tap-to-call"],
+        name: "Tap-to-call phone number",
+        judged: "A recommendation, not scored, when the page shows a UK phone number and has no tel: link.",
+      },
     ],
   },
   {
@@ -266,6 +357,17 @@ export const METHOD_SECTIONS: MethodSection[] = [
         name: "Alt text, dimensions, lazy loading",
         judged: "Images without an alt attribute, without width and height (layout shift), or more than six images with none lazy-loaded: each a recommendation.",
         source: { label: "Google: image SEO best practices", href: `${GOOGLE}/appearance/google-images` },
+      },
+      {
+        ids: ["alt-quality"],
+        name: "Alt text that describes the image",
+        judged: "A recommendation for alt text that is only a generic word (image, photo, logo, icon), a number, the image's own file name (alt=\"slidebg1\" on slidebg1.jpg), a word followed by a number, or a camera name (IMG_2041.jpg, DSC0042).",
+        source: { label: "Google: image SEO best practices", href: `${GOOGLE}/appearance/google-images` },
+      },
+      {
+        ids: ["images-broken", "images-heavy"],
+        name: "Missing and oversized images",
+        judged: "We request up to 12 of the page's images. Any missing (404 or 410) is a problem. Any over 500 KB, by the size the server reports, is a recommendation.",
       },
       { ids: ["formats", "none"], name: "Formats", judged: "Every image in JPEG, PNG, GIF or BMP is a note (WebP and AVIF are usually smaller). No images is a note." },
     ],
@@ -287,6 +389,12 @@ export const METHOD_SECTIONS: MethodSection[] = [
         name: "Structured data present",
         judged: "None at all is a recommendation. A homepage without Organization (or LocalBusiness or Person) markup is a recommendation.",
         source: { label: "Google: Organization structured data", href: `${GOOGLE}/appearance/structured-data/organization` },
+      },
+      {
+        ids: ["schema-local"],
+        name: "Local business markup",
+        judged: "A recommendation when the homepage shows a UK postcode but its structured data has no LocalBusiness-type node (any of its specific types, such as Plumber or InsuranceAgency) and no address.",
+        source: { label: "Google: local business structured data", href: `${GOOGLE}/appearance/structured-data/local-business` },
       },
       {
         ids: ["schema-fields", "schema-recommended"],
@@ -313,6 +421,11 @@ export const METHOD_SECTIONS: MethodSection[] = [
         name: "Open Graph and X cards",
         judged: "A missing og:title or og:image, or a relative og:image URL, is a recommendation. Other missing og: tags and a missing twitter:card are notes.",
         source: { label: "The Open Graph protocol", href: "https://ogp.me/" },
+      },
+      {
+        ids: ["og-image-live"],
+        name: "Share image loads",
+        judged: "We request the og:image. Missing (404 or 410), or answering with something that isn't an image, is a problem; a refusal or timeout is reported as not checked.",
       },
     ],
   },

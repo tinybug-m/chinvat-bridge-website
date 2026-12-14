@@ -50,8 +50,63 @@ export interface ParsedPage {
   dataNosnippet: string[];
   /** http:// subresources on an https page. */
   insecureResources: string[];
+  /** Absolute URLs of the scripts and stylesheets the page needs to render. */
+  renderResources: string[];
+  /** Template or placeholder text left in the page ("Lorem ipsum", "Just another WordPress site"). */
+  placeholders: string[];
+  /** Analytics and tag tools found in the HTML (Google Analytics 4, Tag Manager, Plausible…). */
+  analytics: string[];
+  /** UK phone numbers in the visible text, as written. */
+  phones: string[];
+  /** Links with a tel: href. */
+  telLinks: number;
+  /** A UK postcode in the visible text, when there is one. */
+  postcode: string | null;
+  /** The latest year in a copyright notice (“© 2011”), when there is one. */
+  copyrightYear: number | null;
   wordCount: number;
   textSample: string;
+}
+
+/** Text that only appears when a template or theme was never finished. */
+const PLACEHOLDERS = [
+  /lorem ipsum/i,
+  /dolor sit amet/i,
+  /just another wordpress site/i,
+  /welcome to wordpress\. this is your first post/i,
+  /this is an example page\./i,
+  /\byour (company|business) name here\b/i,
+  /\binsert (text|content) here\b/i,
+];
+
+/** Analytics and tag managers, by a signature in the HTML as served. */
+const ANALYTICS: { name: string; test: RegExp }[] = [
+  { name: "Google Tag Manager", test: /googletagmanager\.com\/gtm\.js|\bGTM-[A-Z0-9]{4,}\b/ },
+  { name: "Google Analytics 4", test: /googletagmanager\.com\/gtag\/js\?id=G-|gtag\(\s*['"]config['"]\s*,\s*['"]G-/ },
+  { name: "Universal Analytics", test: /google-analytics\.com\/(analytics|ga)\.js|['"]UA-\d{4,}-\d+['"]|_gaq\.push/ },
+  { name: "Plausible", test: /plausible\.io\/js\// },
+  { name: "Fathom", test: /cdn\.usefathom\.com/ },
+  { name: "Matomo", test: /matomo\.js|piwik\.js|_paq\.push/ },
+  { name: "Microsoft Clarity", test: /clarity\.ms\/tag/ },
+  { name: "Hotjar", test: /static\.hotjar\.com|hotjar\.com\/c\/hotjar/ },
+  { name: "Meta Pixel", test: /connect\.facebook\.net\/[^"']*\/fbevents\.js|fbq\(\s*['"]init/ },
+  { name: "Cloudflare Web Analytics", test: /static\.cloudflareinsights\.com\/beacon/ },
+  { name: "Vercel Analytics", test: /\/_vercel\/insights\/script\.js|@vercel\/analytics/ },
+  { name: "Umami", test: /umami[^"']*\/script\.js|data-website-id=/ },
+  { name: "Simple Analytics", test: /scripts\.simpleanalyticscdn\.com/ },
+  { name: "Adobe Analytics", test: /assets\.adobedtm\.com|s_code\.js/ },
+  { name: "HubSpot", test: /js\.hs-scripts\.com|js\.hs-analytics\.net/ },
+];
+
+/** UK phone numbers: +44 or a leading 0, then 9–10 more digits, spaced or not. */
+function ukPhones(text: string): string[] {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/(?:\+44\s?\(?0?\)?|\(?\b0)[\d\s()-]{8,14}\d/g)) {
+    const digits = m[0].replace(/\D/g, "");
+    const national = digits.startsWith("44") ? digits.slice(2).replace(/^0/, "") : digits.replace(/^0/, "");
+    if (national.length >= 9 && national.length <= 10 && /^[1-37]/.test(national)) found.add(m[0].trim());
+  }
+  return [...found].slice(0, 5);
 }
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -135,6 +190,14 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
     }
   }
 
+  const renderResources = [
+    ...root.querySelectorAll("script[src]").map((el) => el.getAttribute("src") ?? ""),
+    ...linkTags.filter((l) => rels(l).includes("stylesheet")).map((l) => l.getAttribute("href") ?? ""),
+  ]
+    .map((value) => resolve(value.trim(), linkBase))
+    .filter((u): u is URL => Boolean(u && (u.protocol === "http:" || u.protocol === "https:")))
+    .map((u) => u.href);
+
   const scripts = root.querySelectorAll("script");
   const blockingScripts = head.querySelectorAll("script[src]").filter((s) => {
     const type = (s.getAttribute("type") ?? "").toLowerCase();
@@ -152,6 +215,8 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
   for (const el of body.querySelectorAll("script, style, noscript, template, svg, iframe")) el.remove();
   const text = clean(body.text);
   const wordCount = text.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const placeholders = PLACEHOLDERS.filter((re) => re.test(text)).map((re) => re.exec(text)?.[0] ?? "");
+  const years = [...text.matchAll(/(?:©|\(c\)|copyright)\s*(?:[^\d]{0,40}?)((?:19|20)\d{2})(?:\s*[-–—]\s*((?:19|20)\d{2}))?/gi)].flatMap((m) => [Number(m[1]), ...(m[2] ? [Number(m[2])] : [])]);
 
   const charsetTag = root.querySelector("meta[charset]")?.getAttribute("charset") ?? /charset=([\w-]+)/i.exec(meta(root, "http-equiv", "content-type")[0] ?? "")?.[1] ?? null;
 
@@ -180,6 +245,13 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
     scripts: scripts.length,
     dataNosnippet,
     insecureResources,
+    renderResources: [...new Set(renderResources)],
+    placeholders,
+    analytics: ANALYTICS.filter((a) => a.test.test(html)).map((a) => a.name),
+    phones: ukPhones(text),
+    telLinks: links.filter((l) => /^tel:/i.test(l.href)).length,
+    postcode: /\b([A-Z]{1,2}\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})\b/.exec(text)?.[1] ?? null,
+    copyrightYear: years.length > 0 ? Math.max(...years) : null,
     wordCount,
     textSample: text.slice(0, 400),
   };

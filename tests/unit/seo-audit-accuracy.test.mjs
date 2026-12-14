@@ -94,6 +94,7 @@ test("link outcomes: only missing pages and dead domains are broken", () => {
   assert.equal(classifyLink(410), "broken");
   assert.equal(classifyLink(null, "dns"), "broken");
   assert.equal(classifyLink(null, "timeout"), "unknown");
+  assert.equal(classifyLink(null, "refused"), "restricted", "a server hanging up on us is a refusal, not a broken link");
   assert.equal(classifyLink(401), "auth");
   assert.equal(classifyLink(403), "restricted");
   assert.equal(classifyLink(999), "restricted", "LinkedIn's anti-bot status");
@@ -228,15 +229,18 @@ test("a 200 page that says it wasn't found is flagged as a likely soft 404, with
 
 /* ---------- Scoring ---------- */
 
-test("preferences are notes: a good page with a short title, long description and few words scores well", () => {
-  const html = NORMAL.replace(/<title>.*<\/title>/, "<title>Gardens</title>").replace(/content="Garden design and planting[^"]*"/, `content="${"Garden design. ".repeat(20)}"`).replace(/Planting plans and garden builds\. /g, "Hello ");
+test("preferences are notes: a good page with a short title, long description and a short text scores well", () => {
+  const html = NORMAL.replace(/<title>.*<\/title>/, "<title>Gardens</title>").replace(/content="Garden design and planting[^"]*"/, `content="${"Garden design. ".repeat(20)}"`).replace(/Planting plans and garden builds\. /g, "Hello ").replace("</body>", `<p>${"We design and plant gardens across the county. ".repeat(18)}</p></body>`);
   const findings = prioritise(auditFindings(fetched(), readPage(html, "https://example.com/garden-design"), site()));
   const f = byId(findings);
   assert.equal(f["title-length"].severity, "info");
   assert.equal(f["description-length"].severity, "info");
-  assert.equal(f.words.severity, "info");
+  assert.equal(f.words.severity, "info", "a short page (100–300 words) is a note");
   const score = overallScore(categoryScores(findings), findings);
   assert.ok(score >= 95, `nothing here is an SEO problem (got ${score})`);
+
+  const empty = byId(auditFindings(fetched(), readPage(NORMAL.replace(/Planting plans and garden builds\. /g, ""), "https://example.com/garden-design"), site()));
+  assert.equal(empty.words.severity, "warn", "almost no text (under 100 words) is a real gap, not a preference");
 });
 
 test("unverified, info, social and AI access never count towards the score", () => {

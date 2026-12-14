@@ -299,6 +299,18 @@ function nextStep(report: AuditReport, issues: Finding[]): { title: string; body
   if (report.findings.some((f) => f.critical && f.severity === "fail")) {
     return { title: "This page can't appear in search as it is", body: "We find what blocks it, fix it, and confirm it in Search Console.", secondary: seo };
   }
+  if (has("certificate", "fail")) {
+    return { title: "Your security certificate is about to lapse", body: "When it does, browsers show visitors a full-page warning instead of your site. We renew it, find out why automatic renewal stopped, and make sure it can't happen again.", secondary: software };
+  }
+  if (has("viewport", "fail")) {
+    return { title: "Your site isn't built for phones", body: "Most visitors, and Google itself, now read your site on a phone, where this page shows as a shrunken desktop page. We rebuild sites to work on every screen, keeping your addresses and rankings intact.", secondary: software };
+  }
+  if (has("placeholder-text", "fail") || (has("copyright-year", "info") && report.findings.filter((f) => f.severity === "fail").length >= 2)) {
+    return { title: "Your site looks unfinished to the people it should win", body: "Template text and dated details tell visitors the business behind the site isn't paying attention. We refresh the content and structure so the site earns trust, and search engines get something worth ranking.", secondary: software };
+  }
+  if (has("titles-unique", "fail")) {
+    return { title: "Your pages are competing with each other", body: "Most of the pages we read share one title, so Google can't tell them apart. We give every page its own subject, title and description across the whole site, then measure the change in Search Console.", secondary: seo };
+  }
   if (has("rendering", "warn")) {
     return { title: "Your content waits for JavaScript", body: "Many crawlers see an almost empty page. We put the content in the HTML.", secondary: software };
   }
@@ -371,6 +383,11 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
             <p className={cn("font-label text-label uppercase", shade(score))}>
               {pending ? "Waiting for Google" : score === null ? "Couldn’t read the page" : incomplete ? "Incomplete · speed not measured" : scoreLabel(score)}
             </p>
+            {!pending && score !== null && report.capped ? (
+              <p className="mt-2 max-w-measure text-small text-pretty text-ink-soft">
+                Capped at {report.capped.limit}. {report.capped.reason}
+              </p>
+            ) : null}
             <h2 id="audit-result-title" className="mt-2 font-display text-heading font-medium break-words text-ink">
               {host}
             </h2>

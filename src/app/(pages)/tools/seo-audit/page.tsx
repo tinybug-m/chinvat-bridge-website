@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const CHECKS = [
   {
     title: "Crawling and indexing",
-    body: "Status codes, redirect chains, robots.txt rules for Googlebot and Bing, noindex in tags and headers, canonical URLs (tracking parameters aside), hreflang, soft 404s and your XML sitemap.",
+    body: "Status codes, redirect chains, robots.txt rules for Googlebot and Bing, noindex in tags and headers, canonical URLs (tracking parameters aside) and whether they resolve, the same page served at other addresses, hreflang, soft 404s, scripts and stylesheets Google can't fetch, and your XML sitemap with a sample of its URLs tested.",
   },
   {
     title: "Search engines and AI assistants",
@@ -38,11 +38,11 @@ const CHECKS = [
   },
   {
     title: "On-page content",
-    body: "A real title and meta description and how they show in results, the main heading and outline, the text in the HTML, and the page language.",
+    body: "A real title and meta description and how they show in results, the main heading and outline, leftover placeholder text, the page language, and duplicate titles and descriptions across the pages it links to.",
   },
   {
     title: "Technical",
-    body: "HTTPS and the http-to-https redirect, one version of the domain, server response time, compression, the mobile viewport, mixed content and JavaScript-only rendering.",
+    body: "HTTPS and the http-to-https redirect, one version of the domain, server response time, compression, the mobile viewport, mixed content, JavaScript-only rendering, HTTPS certificate expiry, whether visits are measured at all, and Lighthouse's own SEO checks.",
   },
   {
     title: "Speed and Core Web Vitals",
@@ -50,11 +50,11 @@ const CHECKS = [
   },
   {
     title: "Links",
-    body: "Internal and external links, links with no text or vague text, nofollow on your own links, and a sample tested: only missing pages count as broken.",
+    body: "Internal and external links, links with no text or vague text, nofollow on your own links, and a sample tested: only missing pages count as broken, internal links that go through a redirect are flagged, and so is a phone number visitors can't tap to call.",
   },
   {
     title: "Images, structured data and sharing",
-    body: "Alt text and dimensions, lazy loading, valid JSON-LD and whether each type has what Google requires for its rich result, and Open Graph and X cards.",
+    body: "Alt text that describes the image, missing and oversized images, dimensions, lazy loading, valid JSON-LD and whether each type has what Google requires for its rich result, local business markup, and Open Graph and X cards with a share image that loads.",
   },
 ];
 
@@ -67,7 +67,7 @@ const FAQ = [
   {
     question: "How is the score worked out?",
     answer:
-      "Each scored check passes (full credit), is worth improving (half) or is a confirmed problem (none), weighted by how much it matters. Categories are weighted by their effect on search, crawling and indexing most. Notes, checks we couldn't complete, social tags and AI crawler access are reported but not scored. A page that can’t be indexed at all (blocked, noindex or an error) scores 40 at most, and a slow site 70 at most. The methodology page lists every weight.",
+      "Each scored check passes (full credit), is worth improving (half) or is a confirmed problem (none), weighted by how much it matters. Categories are weighted by their effect on search, crawling and indexing most. Notes, checks we couldn't complete, social tags and AI crawler access are reported but not scored. Passing the bare minimum (the page loads, can be indexed, uses HTTPS) earns nothing on its own. A page that can’t be indexed at all scores 40 at most; one that isn’t set up for phones, is slow, or has several confirmed problems is capped below “Good”, and the report says why. The methodology page lists every weight.",
   },
   {
     question: "Can ChatGPT, Claude and Perplexity reach my site?",
@@ -77,12 +77,12 @@ const FAQ = [
   {
     question: "Why did it say it couldn't read my page?",
     answer:
-      "Your bot protection (Cloudflare, Vercel and others) answered our request with a challenge or refusal. That usually doesn't affect Google, which these services recognise and let through, so the audit gives no score rather than a misleading one. Search Console's URL Inspection shows what Googlebot gets.",
+      "Your bot protection (Cloudflare, Vercel and others) answered our request with a challenge or refusal, or hung up without answering. That usually doesn't affect Google, which these services recognise and let through, so the audit gives no score rather than a misleading one. Search Console's URL Inspection shows what Googlebot gets.",
   },
   {
     question: "Does it crawl my whole site?",
     answer:
-      "No. It audits the page you enter in depth, together with the site-wide signals that affect it: robots.txt, the sitemap, the http and www versions of the domain. Problems that only show across many pages, such as duplicate titles or orphan pages, need a full crawl.",
+      "No. It audits the page you enter in depth, together with the site-wide signals that affect it: robots.txt, the sitemap and a sample of its URLs, the http and www versions of the domain, what a missing page answers, and up to 8 of the pages it links to, read to catch shared titles and descriptions. Problems that need every page, such as orphan pages, need a full crawl.",
   },
   {
     question: "Does it see content loaded by JavaScript?",
