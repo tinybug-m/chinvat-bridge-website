@@ -3,7 +3,8 @@ import { clientAddress } from "@/lib/client-address";
 import { isRateLimited } from "@/lib/rate-limit";
 import { readBodyLimited } from "@/lib/read-body";
 import { PageSpeedUnavailable, runPageSpeed } from "@/lib/seo-audit/pagespeed";
-import { finishAuditSubmission, startAuditSubmission } from "@/lib/seo-audit/record";
+import { isTeamVisitor } from "@/lib/admin";
+import { finishAuditSubmission, startAuditSubmission, type AuditResult } from "@/lib/seo-audit/record";
 import { AuditError, runAudit, withPerformance } from "@/lib/seo-audit/run";
 import type { AuditEvent } from "@/lib/seo-audit/types";
 import { normaliseTarget } from "@/lib/seo-audit/url";
@@ -62,15 +63,18 @@ export async function POST(request: Request) {
   if (!target.ok) return fail("invalid", target.reason, 400);
 
   const submitted = { url: target.url.href, host: target.url.hostname };
-  const submissionId = await startAuditSubmission(submitted);
+  // The team's own test runs stay out of the record (/admin/audits lists real visitors only).
+  const fromTeam = await isTeamVisitor();
+  const submissionId = fromTeam ? null : await startAuditSubmission(submitted);
+  const finish = (result: AuditResult) => (fromTeam ? Promise.resolve() : finishAuditSubmission(submissionId, submitted, result));
   const address = clientAddress((name) => request.headers.get(name), process.env);
   if (await isRateLimited("seo-audit", address, VISITOR_WINDOWS)) {
-    await finishAuditSubmission(submissionId, submitted, { outcome: "limited-visitor" });
+    await finish({ outcome: "limited-visitor" });
     return fail("limited", "That’s a lot of audits in a row. Please wait a few minutes and try again.", 429);
   }
   const host = target.url.hostname.replace(/^www\./, "");
   if (await isRateLimited("seo-audit-host", host, HOST_WINDOWS)) {
-    await finishAuditSubmission(submissionId, submitted, { outcome: "limited-host" });
+    await finish({ outcome: "limited-host" });
     return fail("limited", "This site has been audited many times in the last hour. Please try again later.", 429);
   }
 
@@ -117,7 +121,7 @@ export async function POST(request: Request) {
           }
         }
         log(outcome, { score: final.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
-        await finishAuditSubmission(submissionId, submitted, {
+        await finish({
           outcome,
           finalUrl: report.finalUrl,
           score: final.score,
@@ -127,11 +131,11 @@ export async function POST(request: Request) {
       } catch (error) {
         if (error instanceof AuditError) {
           log("unreachable", { code: error.code });
-          await finishAuditSubmission(submissionId, submitted, { outcome: "unreachable", detail: error.code, durationMs: Date.now() - started });
+          await finish({ outcome: "unreachable", detail: error.code, durationMs: Date.now() - started });
           send({ type: "error", code: error.code, message: error.message });
         } else {
           console.error("[seo-audit] failed", error);
-          await finishAuditSubmission(submissionId, submitted, { outcome: "failed", durationMs: Date.now() - started });
+          await finish({ outcome: "failed", durationMs: Date.now() - started });
           send({ type: "error", code: "internal", message: "Something went wrong running the audit. Please try again." });
         }
       }

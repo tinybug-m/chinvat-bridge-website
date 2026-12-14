@@ -72,6 +72,22 @@ export async function isListedAdmin(userId: string): Promise<boolean> {
 }
 
 /**
+ * Whether the visitor is signed in as a listed administrator (any assurance level): used to keep the
+ * team's own test runs out of visitor records. Never throws and never grants anything.
+ */
+export async function isTeamVisitor(): Promise<boolean> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return !!user && hasProvenInbox(user) && (await isListedAdmin(user.id));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Where an admin page sends someone requireAdmin() refused: an administrator still at aal1 to the MFA
  * step, any other signed-in account to their own portal (not back to sign-in, which would loop),
  * and a visitor with no session to /login.

@@ -94,7 +94,19 @@ test.describe("client portal and CRM", ONCE, () => {
     const user = await createUser(adminEmail);
     created.push(user.id);
     await service().from("admin_users").insert({ user_id: user.id });
+
+    // The SEO audit tool saves a visitor's submission but not the team's own test runs.
+    // Hosts under example.com never resolve, so each run ends at once as "unreachable".
+    const auditRun = async (host: string) => {
+      const response = await page.request.post("/api/seo-audit", { data: { url: `https://${host}/` } });
+      await response.text();
+      const { count } = await service().from("seo_audit_submissions").select("id", { count: "exact", head: true }).eq("host", host);
+      return count;
+    };
+    expect(await auditRun(`visitor-${Date.now()}.example.com`)).toBe(1);
+
     await injectSession(context, adminEmail);
+    expect(await auditRun(`team-${Date.now()}.example.com`)).toBe(0);
 
     await page.goto("/admin");
     await expect(page).toHaveURL(/\/admin\/mfa/);
