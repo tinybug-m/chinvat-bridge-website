@@ -6,19 +6,21 @@ import type { CategoryKey, CategoryScore, Finding } from "./types";
  * and checks we couldn't complete never move the score. The overall score weights the categories by
  * how much they matter for search; social sharing and AI assistants' access are reported but carry no
  * weight (sharing isn't search, and there is no defensible "AI visibility" number). A critical failure
- * (the page can't be indexed at all) caps the overall score at 40, however tidy the rest is. A page
+ * (the page can't be indexed at all) caps the overall score at 40, however tidy the rest is. A slow
+ * site (poor Core Web Vitals for real visitors, or a Lighthouse mobile score in Google's red band,
+ * under 50) caps it at 70: a page visitors abandon while it loads is not a "good" page. A page
  * we couldn't read (bot protection) gets no score. The methodology page explains each weight.
  * Pure, so tests run it directly.
  */
 
 export const CATEGORIES: { key: CategoryKey; label: string; weight: number }[] = [
-  { key: "indexing", label: "Crawling and indexing", weight: 27 },
-  { key: "content", label: "On-page content", weight: 20 },
-  { key: "technical", label: "Technical", weight: 18 },
-  { key: "performance", label: "Performance", weight: 15 },
-  { key: "links", label: "Links", weight: 9 },
+  { key: "indexing", label: "Crawling and indexing", weight: 24 },
+  { key: "content", label: "On-page content", weight: 17 },
+  { key: "technical", label: "Technical", weight: 16 },
+  { key: "performance", label: "Performance", weight: 25 },
+  { key: "links", label: "Links", weight: 8 },
   { key: "images", label: "Images", weight: 6 },
-  { key: "structured", label: "Structured data", weight: 5 },
+  { key: "structured", label: "Structured data", weight: 4 },
   { key: "social", label: "Social sharing", weight: 0 },
   { key: "access", label: "Search engines and AI assistants", weight: 0 },
 ];
@@ -28,6 +30,9 @@ export const isScored = (key: CategoryKey) => (CATEGORIES.find((c) => c.key === 
 
 const CREDIT = { pass: 1, warn: 0.5, fail: 0 } as const;
 export const CRITICAL_CAP = 40;
+export const SLOW_CAP = 70;
+/** Findings whose failure means the site is slow for visitors (see SLOW_CAP). */
+const SLOW_IDS = new Set(["cwv", "lighthouse"]);
 
 export function categoryScores(findings: Finding[]): CategoryScore[] {
   return CATEGORIES.map(({ key, label }) => {
@@ -56,7 +61,9 @@ export function overallScore(categories: CategoryScore[], findings: Finding[]): 
     weights += weight;
   }
   const score = weights > 0 ? Math.round(total / weights) : 0;
-  return findings.some((f) => f.critical && f.severity === "fail") ? Math.min(score, CRITICAL_CAP) : score;
+  if (findings.some((f) => f.critical && f.severity === "fail")) return Math.min(score, CRITICAL_CAP);
+  if (findings.some((f) => SLOW_IDS.has(f.id) && f.severity === "fail")) return Math.min(score, SLOW_CAP);
+  return score;
 }
 
 const SEVERITY_ORDER = { fail: 0, warn: 1, unverified: 2, info: 3, pass: 4 } as const;

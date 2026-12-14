@@ -89,22 +89,30 @@ export async function POST(request: Request) {
       const started = Date.now();
       const log = (outcome: string, extra: Record<string, unknown> = {}) =>
         console.info(`[seo-audit] audit ${JSON.stringify({ host: target.url.hostname, outcome, ms: Date.now() - started, ...extra })}`);
+      // Google's PageSpeed test takes 15–40 seconds on its side, so it starts now, alongside our own
+      // checks, rather than after them. Its result is dropped when the page turns out to be unmeasurable.
+      const pageSpeed = runPageSpeed(target.url.href).then(
+        (performance) => ({ ok: true as const, performance }),
+        (error: unknown) => ({ ok: false as const, reason: error instanceof PageSpeedUnavailable ? error.message : "Performance could not be measured." }),
+      );
       try {
         const report = await runAudit(target.url, (stage) => send({ type: "stage", stage }));
         send({ type: "report", report });
         const outcome = report.blocked ? "blocked" : "completed";
-        log(outcome, { score: report.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
-        await finishAuditSubmission(submissionId, submitted, { outcome, finalUrl: report.finalUrl, score: report.score, detail: report.blocked?.provider ?? null, durationMs: Date.now() - started });
+        let final = report;
         // A page bot protection kept from us has no speed to measure: PageSpeed would time the challenge.
         if (!report.blocked && report.facts.status < 400 && report.facts.contentType?.includes("html")) {
           send({ type: "stage", stage: "performance" });
-          try {
-            const performance = await runPageSpeed(report.finalUrl);
-            send({ type: "performance", performance, report: withPerformance(report, performance) });
-          } catch (error) {
-            send({ type: "performance-unavailable", reason: error instanceof PageSpeedUnavailable ? error.message : "Performance could not be measured." });
+          const result = await pageSpeed;
+          if (result.ok) {
+            final = withPerformance(report, result.performance);
+            send({ type: "performance", performance: result.performance, report: final });
+          } else {
+            send({ type: "performance-unavailable", reason: result.reason });
           }
         }
+        log(outcome, { score: final.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
+        await finishAuditSubmission(submissionId, submitted, { outcome, finalUrl: report.finalUrl, score: final.score, detail: report.blocked?.provider ?? null, durationMs: Date.now() - started });
       } catch (error) {
         if (error instanceof AuditError) {
           log("unreachable", { code: error.code });

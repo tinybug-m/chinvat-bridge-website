@@ -757,15 +757,15 @@ export function performanceFindings(perf: PerformanceReport): Finding[] {
   const findings: Finding[] = [];
   const score = perf.scores.performance;
   if (score !== null) {
-    // A lab test on one simulated phone: a guide to fixes, not what Google ranks by, so never a "fail".
-    const severity: Severity = score >= 90 ? "pass" : "warn";
+    // Lighthouse's own bands: 90+ green, 50–89 orange, under 50 red.
+    const severity: Severity = score >= 90 ? "pass" : score >= 50 ? "warn" : "fail";
     findings.push({
       id: "lighthouse",
       category: "performance",
       severity,
-      weight: 6,
+      weight: 10,
       title: `Mobile performance score: ${score}`,
-      detail: "Lighthouse's lab score on a simulated mid-range phone on a slow 4G connection. 90 or more is good. Google's page experience signals use real visitors' Core Web Vitals, not this score.",
+      detail: `Google Lighthouse's score on a simulated mid-range phone on a slow 4G connection, the way most visitors arrive. 90 or more is good, 50–89 needs improvement, under 50 is poor${severity === "fail" ? ": visitors on phones wait long enough that many leave before the page loads" : ""}.`,
       ...(severity !== "pass" ? { fix: "Start with the biggest opportunities listed under Performance." } : {}),
     });
   }

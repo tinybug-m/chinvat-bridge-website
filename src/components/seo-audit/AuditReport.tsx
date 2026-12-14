@@ -181,7 +181,7 @@ function Performance({ state }: { state: PerformanceState }) {
   return (
     <div className="mt-8 grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-2">
       <div>
-        <h3 className="text-small font-medium text-ink">Lighthouse, mobile</h3>
+        <h3 className="text-small font-medium text-ink">Google Lighthouse, mobile</h3>
         <dl className="mt-3 grid grid-cols-2 border-b border-line sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
           {scores.map(([label, value]) => (
             <div key={label} className="border-t border-line py-3">
@@ -316,11 +316,16 @@ export function AuditReportView({ report, performance }: { report: AuditReport; 
   const categoryOrder = CATEGORIES.map((c) => c.key);
   const step = nextStep(report, issues);
   const blocked = report.blocked;
+  // The overall score waits for Google's speed test: speed is a quarter of it and can cap it, so a
+  // number shown before then would be too generous.
+  const pending = performance.status === "running";
+  const score = pending ? null : report.score;
 
   // Held in memory for an enquiry sent from this tab (components/site/journey.ts); never stored or sent otherwise.
   useEffect(() => {
+    if (pending) return;
     recordAudit({ page: `${finalUrl.hostname}${finalUrl.pathname === "/" ? "" : finalUrl.pathname}`.slice(0, 200), score: report.score, problems: counts.fail });
-  }, [report.score, counts.fail, finalUrl.hostname, finalUrl.pathname]);
+  }, [pending, report.score, counts.fail, finalUrl.hostname, finalUrl.pathname]);
 
   const copy = async () => {
     try {
@@ -338,14 +343,17 @@ export function AuditReportView({ report, performance }: { report: AuditReport; 
       <section className="grid grid-cols-1 gap-x-6 gap-y-10 border-t border-ink pt-10 lg:grid-cols-12">
         <div className="flex items-center gap-6 sm:gap-8 lg:col-span-5">
           <div className="relative">
-            <ScoreRing score={report.score ?? 0} />
+            <ScoreRing score={score ?? 0} />
             <p className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className={cn("font-display text-title font-medium tabular-nums", tone(report.score))}>{report.score ?? "–"}</span>
-              <span className="text-small text-ink-muted">{report.score === null ? "no score" : "out of 100"}</span>
+              <span className={cn("font-display text-title font-medium tabular-nums", tone(score))}>{pending ? "…" : (score ?? "–")}</span>
+              <span className="text-small text-ink-muted">{pending ? "scoring" : score === null ? "no score" : "out of 100"}</span>
             </p>
           </div>
           <div className="min-w-0">
-            <p className={cn("font-label text-label uppercase", tone(report.score))}>{report.score === null ? "Couldn’t read the page" : scoreLabel(report.score)}</p>
+            <p className={cn("font-label text-label uppercase", tone(score))}>
+              {pending ? "Waiting for Google’s speed test" : score === null ? "Couldn’t read the page" : scoreLabel(score)}
+              {performance.status === "unavailable" && score !== null ? " · speed not measured" : ""}
+            </p>
             <h2 id="audit-result-title" className="mt-2 font-display text-heading font-medium break-words text-ink">
               {host}
             </h2>

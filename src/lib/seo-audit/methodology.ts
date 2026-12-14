@@ -217,7 +217,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
   {
     key: "performance",
     title: "Performance",
-    intro: "From Google PageSpeed Insights on a simulated phone. When it doesn't answer, the score comes from the other categories.",
+    intro: "From Google PageSpeed Insights (Lighthouse) on a simulated phone. A quarter of the overall score; a slow site (poor Core Web Vitals or a Lighthouse score under 50) caps the overall score at 70. When PageSpeed doesn't answer, the report says the score leaves speed out.",
     checks: [
       {
         ids: ["cwv"],
@@ -228,7 +228,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["lighthouse"],
         name: "Lighthouse lab score",
-        judged: "90 or more passes; anything lower is a recommendation, never a problem: it is one simulated load, and Google's page experience signals use real visitors' data.",
+        judged: "Lighthouse's own bands: 90 or more passes, 50 to 89 is a recommendation, under 50 is a problem. Google's page experience signals use real visitors' data, but a page that loads this slowly on a phone loses visitors whatever it ranks.",
         source: { label: "Chrome: Lighthouse performance scoring", href: "https://developer.chrome.com/docs/lighthouse/performance/performance-scoring" },
       },
     ],
