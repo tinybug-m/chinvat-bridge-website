@@ -90,6 +90,11 @@
   --font-label: var(--font-brand-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Light only: forbids the browser's forced dark mode (see `viewport` in app/layout.tsx). */
+:root {
+  color-scheme: only light;
+}
+
 /* Durations are plain variables: Tailwind has no duration namespace. */
 :root {
   --motion-instant: 120ms;

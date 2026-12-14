@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { REVEAL_RUNTIME } from "@/components/motion/reveal-runtime";
 import { Analytics } from "@/components/site/Analytics";
@@ -10,6 +10,12 @@ import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
 import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, COMPANY_LINKEDIN_URL, COMPANY_PROFILE_URLS, GA_MEASUREMENT_ID, SITE_URL } from "@/lib/constants";
 import { getSiteChrome } from "@/lib/content/read";
+
+/**
+ * The site is designed light only. "only light" stops phone browsers and in-app webviews (Chrome's
+ * auto-dark, Samsung Internet, Telegram) from inverting it when the phone is in dark mode.
+ */
+export const viewport: Viewport = { colorScheme: "only light" };
 
 /** Site-wide defaults from settings:site; every page refines them. */
 export async function generateMetadata(): Promise<Metadata> {
