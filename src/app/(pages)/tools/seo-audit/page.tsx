@@ -67,7 +67,7 @@ const FAQ = [
   {
     question: "How is the score worked out?",
     answer:
-      "Each scored check passes (full credit), is worth improving (half) or is a confirmed problem (none), weighted by how much it matters. Categories are weighted by their effect on search, crawling and indexing most. Notes, checks we couldn't complete, social tags and AI crawler access are reported but not scored. Passing the bare minimum (the page loads, can be indexed, uses HTTPS) earns nothing on its own. A page that can’t be indexed at all scores 40 at most; one that isn’t set up for phones, is slow, or has several confirmed problems is capped below “Good”, and “Excellent” needs no confirmed problems and only a few things to improve. The report says when a cap applies and why. The methodology page lists every weight.",
+      "Each scored check passes (full credit), is worth improving (half) or is a confirmed problem (none), weighted by how much it matters. Categories are weighted by their effect on search, crawling and indexing most. Notes, checks we couldn't complete, social tags and AI crawler access are reported but not scored. Passing the bare minimum (the page loads, can be indexed, uses HTTPS) earns nothing on its own. A page that can’t be indexed at all scores 40 at most; one that isn’t set up for phones, is slow, or has several confirmed problems is held well below. “Good” (90 or more) needs no confirmed problem and only a few things to improve; “Excellent” (95 or more), almost none. The report says when a cap applies and why. The methodology page lists every weight.",
   },
   {
     question: "Can ChatGPT, Claude and Perplexity reach my site?",

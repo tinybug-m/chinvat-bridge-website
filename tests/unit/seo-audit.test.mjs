@@ -301,7 +301,7 @@ test("deeper checks: certificate, analytics, tap-to-call, local markup, images, 
 });
 
 test("scoring: the bare minimum earns nothing, and caps keep the label honest", async () => {
-  const { scoreCap, averageScore, MOBILE_CAP, NOT_GOOD_CAP, MANY_PROBLEMS_CAP } = await import("../../src/lib/seo-audit/score.ts");
+  const { scoreCap, averageScore, scoreLabel, MOBILE_CAP, SEVERAL_ISSUES_CAP, NOT_GOOD_CAP, NOT_EXCELLENT_CAP, MANY_PROBLEMS_CAP } = await import("../../src/lib/seo-audit/score.ts");
   const finding = (id, category, severity, weight = 4) => ({ id, category, severity, weight, title: "", detail: "" });
   const baseline = [finding("status", "indexing", "pass", 10), finding("noindex", "indexing", "pass", 10), finding("canonical", "indexing", "warn", 4)];
   assert.equal(categoryScores(baseline).find((c) => c.key === "indexing").score, 50, "passing the entry requirements adds no credit");
@@ -313,16 +313,18 @@ test("scoring: the bare minimum earns nothing, and caps keep the label honest", 
   assert.ok(overallScore(categoryScores(notMobile), notMobile) <= MOBILE_CAP, "a fast page that isn't set up for phones isn't good");
 
   const oneProblem = [...fast, finding("broken", "links", "fail", 7)];
-  assert.equal(scoreCap(oneProblem).limit, 89, "one confirmed problem: not “Excellent”");
+  assert.equal(scoreCap(oneProblem).limit, NOT_GOOD_CAP, "one confirmed problem: not “Good”");
   const sixToImprove = [...fast, ...Array.from({ length: 6 }, (_, i) => finding(`s${i}`, "content", "warn"))];
-  assert.equal(scoreCap(sixToImprove).limit, 89, "six things to improve: not “Excellent”");
-  assert.equal(scoreCap([...fast, ...Array.from({ length: 5 }, (_, i) => finding(`f${i}`, "content", "warn"))]), null, "a handful of recommendations can still be “Excellent”");
+  assert.equal(scoreCap(sixToImprove).limit, NOT_GOOD_CAP, "six things to improve: not “Good”");
+  assert.equal(scoreCap([...fast, ...Array.from({ length: 3 }, (_, i) => finding(`f${i}`, "content", "warn"))]).limit, NOT_EXCELLENT_CAP, "three things to improve: “Good” at best");
+  assert.equal(scoreCap([...fast, ...Array.from({ length: 2 }, (_, i) => finding(`g${i}`, "content", "warn"))]), null, "two small things can still be “Excellent”");
+  assert.deepEqual([95, 94, 90, 89, 50, 49].map(scoreLabel), ["Excellent", "Good", "Good", "Needs work", "Needs work", "Poor"]);
   const three = [...fast, ...["a", "b", "c"].map((id) => finding(id, "links", "fail"))];
-  assert.equal(scoreCap(three).limit, NOT_GOOD_CAP);
+  assert.equal(scoreCap(three).limit, SEVERAL_ISSUES_CAP);
   const five = [...fast, ...["a", "b", "c", "d", "e"].map((id) => finding(id, "links", "fail"))];
   assert.equal(scoreCap(five).limit, MANY_PROBLEMS_CAP);
   const many = [...fast, ...Array.from({ length: 10 }, (_, i) => finding(`w${i}`, "content", "warn"))];
-  assert.equal(scoreCap(many).limit, NOT_GOOD_CAP);
+  assert.equal(scoreCap(many).limit, SEVERAL_ISSUES_CAP);
   const unscored = [...fast, ...Array.from({ length: 12 }, (_, i) => finding(`n${i}`, "social", "warn"))];
   assert.equal(scoreCap(unscored), null, "unscored categories never trigger a cap");
   assert.equal(averageScore(categoryScores(fast)), 100);

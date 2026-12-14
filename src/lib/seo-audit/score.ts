@@ -13,9 +13,10 @@ import type { CategoryKey, CategoryScore, Finding } from "./types";
  * them still costs, and caps the score). Otherwise every working site started with a head start that
  * hid its real problems.
  *
- * Caps (scoreCap) keep the label honest when averages would flatter: a page that isn't set up for
- * phones (Google indexes the mobile version), a slow one, one with several confirmed problems or a
- * long list of things to improve can't be called "Good", however fast or tidy the rest is. The
+ * Caps (scoreCap) keep the label honest when averages would flatter. "Good" (90+) needs no confirmed
+ * problem and fewer than 6 things to improve; "Excellent" (95+) fewer than 3. A page that isn't set
+ * up for phones (Google indexes the mobile version), a slow one, or one with several problems or a
+ * long list of things to improve is held further down, however fast or tidy the rest is. The
  * report names the cap. A page we couldn't read (bot protection) gets no score. The methodology
  * page explains each weight and cap.
  * Pure, so tests run it directly.
@@ -40,16 +41,21 @@ const CREDIT = { pass: 1, warn: 0.5, fail: 0 } as const;
 export const CRITICAL_CAP = 40;
 export const SLOW_CAP = 70;
 export const MOBILE_CAP = 60;
-/** Highest score that still reads "Needs work" rather than "Good" (see scoreLabel). */
-export const NOT_GOOD_CAP = 74;
 export const MANY_PROBLEMS_CAP = 59;
-/** Confirmed problems (and recommendations) at which those caps apply. */
-export const PROBLEMS_FOR_NOT_GOOD = 3;
 export const PROBLEMS_FOR_MANY = 5;
-export const RECOMMENDATIONS_FOR_NOT_GOOD = 10;
-/** Highest score below "Excellent" (see scoreLabel): any confirmed problem, or this many recommendations, holds a page here. */
-export const NOT_EXCELLENT_CAP = 89;
-export const RECOMMENDATIONS_FOR_NOT_EXCELLENT = 6;
+/** Well inside "Needs work": several confirmed problems, a long list of things to improve, or almost no text. */
+export const SEVERAL_ISSUES_CAP = 74;
+export const PROBLEMS_FOR_SEVERAL = 3;
+export const RECOMMENDATIONS_FOR_SEVERAL = 10;
+/** Labels (scoreLabel): 95+ Excellent, 90–94 Good, 50–89 Needs work, under 50 Poor. */
+export const EXCELLENT_MIN = 95;
+export const GOOD_MIN = 90;
+/** Highest score below "Good": any confirmed problem, or this many things to improve, holds a page here. */
+export const NOT_GOOD_CAP = GOOD_MIN - 1;
+export const RECOMMENDATIONS_FOR_NOT_GOOD = 6;
+/** Highest score below "Excellent": this many things to improve holds a page here. */
+export const NOT_EXCELLENT_CAP = EXCELLENT_MIN - 1;
+export const RECOMMENDATIONS_FOR_NOT_EXCELLENT = 3;
 /** Entry requirements: failing them costs, passing them earns nothing. */
 const BASELINE_IDS = new Set(["status", "noindex", "robots", "content-type", "https"]);
 /** Findings whose failure means the site is slow for visitors (see SLOW_CAP). */
@@ -104,14 +110,18 @@ export function scoreCap(findings: Finding[]): { limit: number; reason: string }
   if (findings.some((f) => f.id === "viewport" && f.severity === "fail"))
     caps.push({ limit: MOBILE_CAP, reason: `The page isn't set up for phones. Google indexes the mobile version of pages, so the score can't go above ${MOBILE_CAP} until it is.` });
   if (findings.some((f) => SLOW_IDS.has(f.id) && f.severity === "fail")) caps.push({ limit: SLOW_CAP, reason: `The page is slow for visitors on phones, so the score can't go above ${SLOW_CAP}.` });
-  if (problems >= PROBLEMS_FOR_NOT_GOOD && problems < PROBLEMS_FOR_MANY) caps.push({ limit: NOT_GOOD_CAP, reason: `${problems} confirmed problems: a page can't rate “Good” until they are fixed.` });
+  if (problems >= PROBLEMS_FOR_SEVERAL && problems < PROBLEMS_FOR_MANY)
+    caps.push({ limit: SEVERAL_ISSUES_CAP, reason: `${problems} confirmed problems: the score can't go above ${SEVERAL_ISSUES_CAP} until they are fixed.` });
   if (findings.some((f) => f.id === "words" && f.severity === "warn" && f.weight > 0))
-    caps.push({ limit: NOT_GOOD_CAP, reason: "The page has almost no text, so search engines have little to understand it by: it can't rate “Good” until it says what you offer." });
-  if (recommendations >= RECOMMENDATIONS_FOR_NOT_GOOD) caps.push({ limit: NOT_GOOD_CAP, reason: `${recommendations} things to improve: a page can't rate “Good” with that many basics missing.` });
-  // "Excellent" means nothing confirmed wrong and only a handful of things to improve; an average alone forgives too much.
+    caps.push({ limit: SEVERAL_ISSUES_CAP, reason: `The page has almost no text, so search engines have little to understand it by: the score can't go above ${SEVERAL_ISSUES_CAP} until it says what you offer.` });
+  if (recommendations >= RECOMMENDATIONS_FOR_SEVERAL)
+    caps.push({ limit: SEVERAL_ISSUES_CAP, reason: `${recommendations} things to improve: the score can't go above ${SEVERAL_ISSUES_CAP} with that many basics missing.` });
+  // "Good" means nothing confirmed wrong and only a few things to improve; "Excellent", almost nothing. An average alone forgives too much.
   if (problems >= 1)
-    caps.push({ limit: NOT_EXCELLENT_CAP, reason: problems === 1 ? "A confirmed problem: a page can't rate “Excellent” until it is fixed." : `${problems} confirmed problems: a page can't rate “Excellent” until they are fixed.` });
-  if (recommendations >= RECOMMENDATIONS_FOR_NOT_EXCELLENT) caps.push({ limit: NOT_EXCELLENT_CAP, reason: `${recommendations} things to improve: a page can't rate “Excellent” with that many.` });
+    caps.push({ limit: NOT_GOOD_CAP, reason: problems === 1 ? "A confirmed problem: a page can't rate “Good” until it is fixed." : `${problems} confirmed problems: a page can't rate “Good” until they are fixed.` });
+  if (recommendations >= RECOMMENDATIONS_FOR_NOT_GOOD) caps.push({ limit: NOT_GOOD_CAP, reason: `${recommendations} things to improve: a page can't rate “Good” with that many.` });
+  if (recommendations >= RECOMMENDATIONS_FOR_NOT_EXCELLENT && recommendations < RECOMMENDATIONS_FOR_NOT_GOOD)
+    caps.push({ limit: NOT_EXCELLENT_CAP, reason: `${recommendations} things to improve: a page can't rate “Excellent” until they are done.` });
   return caps.sort((a, b) => a.limit - b.limit)[0] ?? null;
 }
 
@@ -132,8 +142,8 @@ export function prioritise(findings: Finding[]): Finding[] {
 }
 
 export function scoreLabel(score: number): string {
-  if (score >= 90) return "Excellent";
-  if (score >= 75) return "Good";
+  if (score >= EXCELLENT_MIN) return "Excellent";
+  if (score >= GOOD_MIN) return "Good";
   if (score >= 50) return "Needs work";
   return "Poor";
 }
