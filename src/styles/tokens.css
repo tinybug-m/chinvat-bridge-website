@@ -1,5 +1,5 @@
-/* The site is light only, so `dark:` never follows the OS setting. */
-@custom-variant dark (&:where(.dark, .dark *));
+/* `dark:` follows the device, like the tokens below. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 /*
  * Design tokens for the new identity, measured from the owner's mark
@@ -90,9 +90,41 @@
   --font-label: var(--font-brand-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Light only: forbids the browser's forced dark mode (see `viewport` in app/layout.tsx). */
+/*
+ * Dark theme: follows the device (prefers-color-scheme). The same tokens, re-mixed for a night ground:
+ * the mark's ink becomes the paper, and text-safe accents lighten to keep their contrast. Declaring
+ * both schemes also stops Android in-app browsers (Telegram, Instagram) darkening the page by guesswork.
+ * Unlayered, so these win over Tailwind's @theme layer. Contrast notes are against dark paper.
+ */
 :root {
-  color-scheme: only light;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #0c141b;
+    --color-paper-raised: #121d26;
+    --color-haze: #18242e;
+
+    --color-ink: #eef0ec; /* 16:1 */
+    --color-ink-soft: #c4ccd2; /* 11:1 */
+    --color-ink-muted: #95a2ab; /* 6.9:1 */
+    --color-line: #24323d;
+    --color-line-strong: #3a4955;
+    --color-control: #6e7d88; /* 4.1:1 */
+
+    --color-cobalt-900: #cfe6f5;
+    --color-cobalt-700: #7cc0ea; /* 8.9:1 */
+    --color-cobalt-600: #69b3e0;
+    --color-azure-500: #56acdc;
+    --color-azure-400: #3d9fd3;
+
+    --color-saffron-800: #e8bd75;
+    --color-saffron-700: #ddb067;
+
+    --color-signal-error: #f2867a;
+    --color-signal-success: #6fcf9f;
+  }
 }
 
 /* Durations are plain variables: Tailwind has no duration namespace. */
@@ -143,7 +175,7 @@
       #2a3038 84%,
       #05070a 100%
     );
-  --material-ink: var(--color-paper);
+  --material-ink: #f6f4ef; /* paper, in both themes: the chrome stays dark */
   --material-edge:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
     inset 0 -1px 0 rgb(0 0 0 / 0.5);
@@ -158,7 +190,7 @@
 }
 
 @utility bg-material {
-  background-color: var(--color-ink);
+  background-color: #0b1a26; /* ink, in both themes */
   background-image: var(--material-fill);
   background-size: 180% 100%;
   background-position: 0% 50%;
