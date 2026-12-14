@@ -10,7 +10,9 @@ import { AuditReportView, type PerformanceState } from "./AuditReport";
  * The audit form and its live progress. Posts to /api/seo-audit and reads the newline-delimited JSON
  * stream as it arrives: the stages light up, the report renders as soon as the crawl is done, and
  * PageSpeed results fold in when Google answers. The audited address goes into ?url= so the page
- * can be shared; opening such a link runs the audit again (people only, never crawlers).
+ * can be shared; opening such a link runs the audit again (people only, never crawlers), unless this
+ * tab audited the same address in the last half hour: then the saved result shows at once (a refresh
+ * costs nothing) with a button to run a fresh audit for someone who has just changed their site.
  */
 
 type State =
@@ -26,6 +28,27 @@ const STAGES: { key: AuditStage; label: string }[] = [
   { key: "performance", label: "Measuring speed with Google PageSpeed Insights" },
 ];
 
+const SAVED_FOR_MS = 30 * 60 * 1000;
+const savedKey = (target: string) => `seo-audit:v1:${target.trim().toLowerCase()}`;
+type Saved = { at: number; report: AuditReport; performance: PerformanceState };
+
+function readSaved(target: string): Saved | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(savedKey(target)) ?? "null") as Saved | null;
+    return saved && Date.now() - saved.at < SAVED_FOR_MS ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSaved(target: string, saved: Saved) {
+  try {
+    sessionStorage.setItem(savedKey(target), JSON.stringify(saved));
+  } catch {
+    // Storage full or blocked: the next refresh simply runs the audit again.
+  }
+}
+
 const looksAutomated = () => navigator.webdriver || /bot|crawl|spider|slurp|lighthouse|headless/i.test(navigator.userAgent);
 
 export function SeoAuditTool() {
@@ -34,12 +57,17 @@ export function SeoAuditTool() {
   const abort = useRef<AbortController | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const targetRef = useRef("");
+  /** When the result on screen was loaded from this tab's saved copy rather than run now. */
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const run = useCallback(async (target: string) => {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
     setUrl(target);
+    setSavedAt(null);
+    targetRef.current = target;
     setState({ status: "running", stage: "page", report: null, performance: { status: "idle" } });
 
     let response: Response;
@@ -116,12 +144,27 @@ export function SeoAuditTool() {
     }
   }, []);
 
-  // A shared link (?url=) runs the audit again, for people only.
+  // A finished audit is kept for this tab, so a refresh shows it instead of running it again.
+  useEffect(() => {
+    if (state.status !== "done" || savedAt !== null || !targetRef.current) return;
+    // Without speed the result is incomplete: a refresh should try Google's test again.
+    if (state.performance.status === "unavailable") return;
+    writeSaved(targetRef.current, { at: Date.now(), report: state.report, performance: state.performance });
+  }, [state, savedAt]);
+
+  // A shared link (?url=) runs the audit again, for people only, unless this tab has it saved.
   useEffect(() => {
     const shared = new URLSearchParams(window.location.search).get("url");
     if (!shared || looksAutomated()) return;
     // After the first paint, so the page shows before the audit takes over.
-    const start = setTimeout(() => void run(shared), 0);
+    const start = setTimeout(() => {
+      const saved = readSaved(shared);
+      if (!saved) return void run(shared);
+      targetRef.current = shared;
+      setUrl(shared);
+      setSavedAt(saved.at);
+      setState({ status: "done", report: saved.report, performance: saved.performance });
+    }, 0);
     return () => {
       clearTimeout(start);
       abort.current?.abort();
@@ -184,6 +227,17 @@ export function SeoAuditTool() {
       </form>
 
       {running ? <Progress stage={state.stage} reportReady={Boolean(state.report)} /> : null}
+
+      {state.status === "done" && savedAt !== null ? (
+        <div className="mt-10 flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between print:hidden">
+          <p className="text-small text-ink-soft">
+            Saved result from {new Date(savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Changed something on the site since?
+          </p>
+          <Button type="button" variant="secondary" onClick={() => void run(targetRef.current)}>
+            Run a fresh audit
+          </Button>
+        </div>
+      ) : null}
 
       <div ref={resultsRef} tabIndex={-1} className="outline-none" aria-live="polite" aria-busy={running}>
         {state.status === "running" && state.report ? <AuditReportView report={state.report} performance={state.performance} /> : null}

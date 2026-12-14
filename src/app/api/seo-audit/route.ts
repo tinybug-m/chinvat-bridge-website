@@ -75,7 +75,12 @@ export async function POST(request: Request) {
   }
 
   const encoder = new TextEncoder();
+  // Fires when the visitor leaves or refreshes mid-audit, so Google's test isn't run for nobody.
+  const gone = new AbortController();
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      gone.abort();
+    },
     async start(controller) {
       let open = true;
       const send = (event: AuditEvent) => {
@@ -91,7 +96,7 @@ export async function POST(request: Request) {
         console.info(`[seo-audit] audit ${JSON.stringify({ host: target.url.hostname, outcome, ms: Date.now() - started, ...extra })}`);
       // Google's PageSpeed test takes 15–40 seconds on its side, so it starts now, alongside our own
       // checks, rather than after them. Its result is dropped when the page turns out to be unmeasurable.
-      const pageSpeed = runPageSpeed(target.url.href).then(
+      const pageSpeed = runPageSpeed(target.url.href, gone.signal).then(
         (performance) => ({ ok: true as const, performance }),
         (error: unknown) => ({ ok: false as const, reason: error instanceof PageSpeedUnavailable ? error.message : "Performance could not be measured." }),
       );
@@ -112,7 +117,13 @@ export async function POST(request: Request) {
           }
         }
         log(outcome, { score: final.score, ...(report.blocked ? { provider: report.blocked.provider } : {}) });
-        await finishAuditSubmission(submissionId, submitted, { outcome, finalUrl: report.finalUrl, score: final.score, detail: report.blocked?.provider ?? null, durationMs: Date.now() - started });
+        await finishAuditSubmission(submissionId, submitted, {
+          outcome,
+          finalUrl: report.finalUrl,
+          score: final.score,
+          detail: report.blocked?.provider ?? (gone.signal.aborted ? "visitor left before the speed test finished" : null),
+          durationMs: Date.now() - started,
+        });
       } catch (error) {
         if (error instanceof AuditError) {
           log("unreachable", { code: error.code });

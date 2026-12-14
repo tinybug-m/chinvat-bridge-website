@@ -58,7 +58,8 @@ const pct = (score: number | null | undefined) => (typeof score === "number" ? M
 
 export class PageSpeedUnavailable extends Error {}
 
-export async function runPageSpeed(url: string): Promise<PerformanceReport> {
+/** `signal` stops the request early (the visitor left), on top of the timeout. */
+export async function runPageSpeed(url: string, signal?: AbortSignal): Promise<PerformanceReport> {
   const params = new URLSearchParams({ url, strategy: "mobile" });
   for (const category of ["performance", "accessibility", "best-practices", "seo"]) params.append("category", category);
   const key = process.env.PAGESPEED_API_KEY?.trim();
@@ -66,7 +67,7 @@ export async function runPageSpeed(url: string): Promise<PerformanceReport> {
 
   let response: Response;
   try {
-    response = await fetch(`${ENDPOINT}?${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    response = await fetch(`${ENDPOINT}?${params}`, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
   } catch {
     throw new PageSpeedUnavailable("Google PageSpeed Insights took too long to answer.");
   }
