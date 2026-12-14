@@ -58,6 +58,12 @@ interface Slab extends SlabPoses {
 
 const DEG = 180 / Math.PI;
 
+/** The Approach band's ground as the page paints it (light or dark theme), for the fog. */
+function groundColour(): string | number {
+  const css = typeof document === "undefined" ? "" : getComputedStyle(document.documentElement).getPropertyValue("--color-paper-raised").trim();
+  return css || PALETTE_3D.paperRaised;
+}
+
 export function createScene(context: SceneContext): SceneInstance {
   const { quality, capture } = context;
   const P = BRIDGE_PATH;
@@ -165,7 +171,7 @@ export function createScene(context: SceneContext): SceneInstance {
     camera.updateMatrixWorld();
 
     const reach = (span / 2) * Math.sin(P.azimuth);
-    scene.fog = new Fog(PALETTE_3D.paperRaised, distance - reach * 0.7, distance + reach * 1.9);
+    scene.fog = new Fog(groundColour(), distance - reach * 0.7, distance + reach * 1.9);
 
     // Behind the far end, facing the camera, a little wider than the stage.
     const forward = new Vector3();

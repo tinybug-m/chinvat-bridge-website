@@ -5,7 +5,9 @@
 // Both are shot at the scene's reference aspect (referenceAspect in scenes/bridge/config.ts), which
 // is also what the scene frames for, so object-cover on the page crops them exactly as the canvas crops.
 //
-//   node scripts/poster/bridge.mjs [--base http://localhost:3000]
+//   node scripts/poster/bridge.mjs [--base http://localhost:3000] [--dark]
+//
+// --dark renders the dark theme's pair (bridge-<pose>-<v>-dark.png) on the dark paper-raised ground.
 //
 // Needs the dev server (poster capture mode is development only).
 import { chromium } from "@playwright/test";
@@ -15,7 +17,10 @@ import { fileURLToPath } from "node:url";
 const argv = process.argv.slice(2);
 const VERSION = "v9"; // keep in step with BRIDGE_POSTERS in scenes/bridge/config.ts
 const REFERENCE_ASPECT = 1.4; // keep in step with BRIDGE_PATH.referenceAspect
-const PAPER_RAISED = "#fbfaf7"; // --color-paper-raised, the Approach band's ground
+const DARK = argv.includes("--dark");
+// --color-paper-raised in each theme, the Approach band's ground
+const PAPER_RAISED = DARK ? "#121d26" : "#fbfaf7";
+const SUFFIX = DARK ? "-dark" : "";
 const base = argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : "http://localhost:3000";
 
 const browser = await chromium.launch({
@@ -24,7 +29,11 @@ const browser = await chromium.launch({
 
 for (const pose of ["drawn", "built"]) {
   // The stage is forced to the reference aspect below; DPR 2 gives the 2x poster.
-  const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({
+    viewport: { width: 1000, height: 900 },
+    deviceScaleFactor: 2,
+    colorScheme: DARK ? "dark" : "light",
+  });
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
@@ -62,7 +71,7 @@ for (const pose of ["drawn", "built"]) {
   } catch {
     // Keep the browser's PNG.
   }
-  const out = fileURLToPath(new URL(`../../public/bridge/bridge-${pose}-${VERSION}.png`, import.meta.url));
+  const out = fileURLToPath(new URL(`../../public/bridge/bridge-${pose}-${VERSION}${SUFFIX}.png`, import.meta.url));
   writeFileSync(out, png);
   console.log(`saved ${out} (${width} x ${height}, ${png.length} bytes)`);
 }

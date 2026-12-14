@@ -62,4 +62,7 @@ export const BRIDGE_SEAM = {
 export const BRIDGE_POSTERS = {
   drawn: "/bridge/bridge-drawn-v9.png",
   built: "/bridge/bridge-built-v9.png",
+  /** The dark theme's pair (scripts/poster/bridge.mjs --dark). */
+  drawnDark: "/bridge/bridge-drawn-v9-dark.png",
+  builtDark: "/bridge/bridge-built-v9-dark.png",
 } as const;

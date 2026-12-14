@@ -139,10 +139,12 @@ const Posters = memo(function Posters() {
   return (
     <div data-layer="poster" className={posterLayer}>
       <div className="absolute inset-0 [clip-path:inset(0_calc(100%-var(--seam))_0_0)]">
-        <Image src={BRIDGE_POSTERS.drawn} alt="" fill sizes={POSTER_SIZES} className="object-cover" />
+        <Image src={BRIDGE_POSTERS.drawn} alt="" fill sizes={POSTER_SIZES} className="object-cover dark:hidden" />
+        <Image src={BRIDGE_POSTERS.drawnDark} alt="" fill sizes={POSTER_SIZES} className="hidden object-cover dark:block" />
       </div>
       <div className="absolute inset-0 [clip-path:inset(0_0_0_var(--seam))]">
-        <Image src={BRIDGE_POSTERS.built} alt="" fill sizes={POSTER_SIZES} className="object-cover" />
+        <Image src={BRIDGE_POSTERS.built} alt="" fill sizes={POSTER_SIZES} className="object-cover dark:hidden" />
+        <Image src={BRIDGE_POSTERS.builtDark} alt="" fill sizes={POSTER_SIZES} className="hidden object-cover dark:block" />
       </div>
     </div>
   );
