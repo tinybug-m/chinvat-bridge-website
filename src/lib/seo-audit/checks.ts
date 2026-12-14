@@ -206,7 +206,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
           : `${who} refused our request (HTTP ${blocked.status})`,
       blocked.kind === "unavailable"
         ? "It asked us to come back later (Retry-After), so there is no score rather than one worked out from an error page. Try again in a minute. If it keeps happening, search engines meet it too and crawl the site less."
-        : "We only saw a challenge or refusal page, so every check that needs the page's content was skipped and there is no score. This is not proof that search engines are blocked: protection services recognise verified crawlers such as Googlebot and Bingbot by their IP addresses and usually let them through. AI assistants' crawlers, link previews and SEO tools may not be treated the same way.",
+        : "We only saw a challenge or refusal page, so every check that needs the page's content was skipped and the score, if any, is partial. This is not proof that search engines are blocked: protection services recognise verified crawlers such as Googlebot and Bingbot by their IP addresses and usually let them through. AI assistants' crawlers, link previews and SEO tools may not be treated the same way.",
       "Open Google Search Console's URL Inspection and run “Test live URL” to see the page as Googlebot gets it. In your protection service's settings, check which bots are allowed, including the AI crawlers you want to reach you.",
       blocked.evidence,
     );

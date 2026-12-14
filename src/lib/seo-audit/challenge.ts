@@ -70,3 +70,21 @@ export function detectBlock(status: number, headers: Record<string, string>, bod
   if (status === 403) return { kind: "refused", provider: providerFromServer(headers), status, evidence: [`HTTP 403${headers.server ? `, Server: ${headers.server}` : ""}`] };
   return null;
 }
+
+/*
+ * Requests only a bot challenge makes. Cloudflare's /cdn-cgi/challenge-platform/scripts/jsd/ is its
+ * passive bot detection, loaded on ordinary pages too, so it doesn't count; Turnstile
+ * (challenges.cloudflare.com) is often a contact form's CAPTCHA, so neither does that.
+ */
+const CHALLENGE_REQUEST = [/\/cdn-cgi\/challenge-platform\/(?!scripts\/jsd\/)/, /captcha-delivery\.com/, /\/_sec\/cp_challenge\//, /\/\.well-known\/vercel\/security\//, /\/px-captcha|captcha\.px-cdn\.net/];
+
+/**
+ * Whether Lighthouse met a bot challenge or refusal instead of the page: the page answered with an
+ * error status, or the run loaded a challenge's own scripts. Its lab scores would then describe the
+ * challenge, not the page.
+ */
+export function lighthouseMetChallenge(audits: Record<string, { score?: number | null; details?: { items?: { url?: string }[] } }>): boolean {
+  if (audits["http-status-code"]?.score === 0) return true;
+  const requests = audits["network-requests"]?.details?.items ?? [];
+  return requests.some((r) => typeof r.url === "string" && CHALLENGE_REQUEST.some((pattern) => pattern.test(r.url as string)));
+}

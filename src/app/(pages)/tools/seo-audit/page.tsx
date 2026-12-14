@@ -78,7 +78,7 @@ const FAQ = [
   {
     question: "Why did it say it couldn't read my page?",
     answer:
-      "Your bot protection (Cloudflare, Vercel and others) answered our request with a challenge or refusal, or hung up without answering. That usually doesn't affect Google, which these services recognise and let through, so the audit gives no score rather than a misleading one. Search Console's URL Inspection shows what Googlebot gets.",
+      "Your bot protection (Cloudflare, Vercel and others) answered our request with a challenge or refusal, or hung up without answering. That usually doesn't affect Google, which these services recognise and let through, so the audit reports what it could check around the page (robots.txt, the sitemap, HTTPS, AI assistants' access and Google's speed data) and gives only a partial score rather than a misleading one. Search Console's URL Inspection shows what Googlebot gets.",
   },
   {
     question: "Does it crawl my whole site?",

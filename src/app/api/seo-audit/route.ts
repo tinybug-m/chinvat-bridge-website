@@ -109,8 +109,9 @@ export async function POST(request: Request) {
         send({ type: "report", report });
         const outcome = report.blocked ? "blocked" : "completed";
         let final = report;
-        // A page bot protection kept from us has no speed to measure: PageSpeed would time the challenge.
-        if (!report.blocked && report.facts.status < 400 && report.facts.contentType?.includes("html")) {
+        // Bot protection that kept us out often lets Google's test through; when it doesn't, PageSpeed
+        // keeps only real visitors' data (runPageSpeed) or reports that it couldn't measure.
+        if (report.blocked || (report.facts.status < 400 && report.facts.contentType?.includes("html"))) {
           send({ type: "stage", stage: "performance" });
           const result = await pageSpeed;
           if (result.ok) {

@@ -17,8 +17,9 @@ import type { CategoryKey, CategoryScore, Finding } from "./types";
  * problem and fewer than 6 things to improve; "Excellent" (95+) fewer than 3. A page that isn't set
  * up for phones (Google indexes the mobile version), a slow one, or one with several problems or a
  * long list of things to improve is held further down, however fast or tidy the rest is. The
- * report names the cap. A page we couldn't read (bot protection) gets no score. The methodology
- * page explains each weight and cap.
+ * report names the cap. A page we couldn't read (bot protection) gets only a partial score, and only
+ * when Google's speed data is in (partialScore); it can't rate "Good". The methodology page explains
+ * each weight and cap.
  * Pure, so tests run it directly.
  */
 
@@ -123,6 +124,22 @@ export function scoreCap(findings: Finding[]): { limit: number; reason: string }
   if (recommendations >= RECOMMENDATIONS_FOR_NOT_EXCELLENT && recommendations < RECOMMENDATIONS_FOR_NOT_GOOD)
     caps.push({ limit: NOT_EXCELLENT_CAP, reason: `${recommendations} things to improve: a page can't rate “Excellent” until they are done.` });
   return caps.sort((a, b) => a.limit - b.limit)[0] ?? null;
+}
+
+/** Highest partial score: checks made around a page we couldn't read never add up to "Good". */
+export const PARTIAL_CAP = NOT_GOOD_CAP;
+
+/**
+ * The score of a page bot protection kept us from reading, from the checks we could still make: the
+ * site-wide ones and Google's speed data. Null without speed data (a handful of site-wide checks is
+ * too little to score), and never above PARTIAL_CAP.
+ */
+export function partialScore(categories: CategoryScore[], findings: Finding[]): { score: number; capped?: { limit: number; reason: string } } | null {
+  if (categories.find((c) => c.key === "performance")?.score == null) return null;
+  const average = averageScore(categories);
+  const caps = [scoreCap(findings), { limit: PARTIAL_CAP, reason: "We couldn't read the page itself, so this covers speed and the site-wide checks only, and can't rate “Good”." }];
+  const cap = caps.filter((c): c is { limit: number; reason: string } => c !== null).sort((a, b) => a.limit - b.limit)[0];
+  return average > cap.limit ? { score: cap.limit, capped: cap } : { score: average };
 }
 
 const SEVERITY_ORDER = { fail: 0, warn: 1, unverified: 2, info: 3, pass: 4 } as const;

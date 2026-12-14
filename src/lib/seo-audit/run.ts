@@ -6,7 +6,7 @@ import { crawlerAccess } from "./crawlers";
 import { decodeBody, fetchFollowing, fetchOnce, FetchFailure, type FetchResponse } from "./fetch";
 import { readPage, type ParsedPage } from "./page";
 import { parseRobots } from "./robots";
-import { averageScore, categoryScores, overallScore, prioritise, scoreCap } from "./score";
+import { averageScore, categoryScores, overallScore, partialScore, prioritise, scoreCap } from "./score";
 import type { AuditReport, AuditStage, PageFacts, PerformanceReport } from "./types";
 import { checkUrl, withoutTracking } from "./url";
 
@@ -16,8 +16,9 @@ import { checkUrl, withoutTracking } from "./url";
  * the og:image, and a sample of the page's links, the first few internal ones read as pages so titles
  * and descriptions can be compared across the site; then the checks. Every fetch goes through ./fetch, which
  * refuses private addresses. Bounded throughout: sizes, timeouts and the number of links tested.
- * When bot protection answers instead of the page (./challenge), the page is not read and there is
- * no score: only the site-wide checks that could still be made are reported.
+ * When bot protection answers instead of the page (./challenge), the page is not read: the site-wide
+ * checks that could still be made are reported, and Google's speed data, when it comes, gives a
+ * partial score (withPerformance, score.ts partialScore).
  */
 
 const PAGE = { maxBytes: 5_000_000, timeoutMs: 15_000 };
@@ -485,7 +486,11 @@ export function withPerformance(report: AuditReport, performance: PerformanceRep
   const categories = categoryScores(findings);
   const rest: AuditReport = { ...report };
   delete rest.capped;
-  return { ...rest, findings, categories, score: report.blocked ? null : overallScore(categories, findings), ...(report.blocked ? {} : capInfo(categories, findings)) };
+  if (report.blocked) {
+    const partial = partialScore(categories, findings);
+    return { ...rest, findings, categories, score: partial?.score ?? null, ...(partial?.capped ? { capped: partial.capped } : {}) };
+  }
+  return { ...rest, findings, categories, score: overallScore(categories, findings), ...capInfo(categories, findings) };
 }
 
 /** The cap, when it actually held the score below the categories' average. */

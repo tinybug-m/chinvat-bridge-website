@@ -5,14 +5,17 @@ import type { AuditReport } from "@/lib/seo-audit/types";
 export function reportSummary(report: AuditReport, link: string): string {
   const issues = report.findings.filter((f) => f.severity === "fail" || f.severity === "warn");
   const unverified = report.findings.filter((f) => f.severity === "unverified");
+  const date = new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" });
   const lines = [
     `SEO audit: ${report.finalUrl}`,
-    report.score === null
-      ? `No score: ${report.blocked?.kind === "unavailable" ? "the server was temporarily unavailable" : `${report.blocked?.provider ? `${report.blocked.provider}'s bot protection` : "the server"} answered instead of the page`} (HTTP ${report.blocked?.status ?? "?"}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`
-      : `Score: ${report.score}/100 (${scoreLabel(report.score)}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`,
+    report.blocked
+      ? `${report.score === null ? "Partial check, no score" : `Partial score: ${report.score}/100`}: ${report.blocked.kind === "unavailable" ? "the server was temporarily unavailable" : `${report.blocked.provider ? `${report.blocked.provider}'s bot protection` : "bot protection"} answered instead of the page`} (HTTP ${report.blocked.status}), ${date}`
+      : report.score === null
+        ? `No score, ${date}`
+        : `Score: ${report.score}/100 (${scoreLabel(report.score)}), ${date}`,
     ...(report.score !== null && report.capped ? [`Capped at ${report.capped.limit}: ${report.capped.reason}`] : []),
     "",
-    ...(report.score === null ? [] : report.categories.filter((c) => isScored(c.key)).map((c) => `${c.label}: ${c.score ?? "not measured"}`)),
+    ...(report.score === null ? [] : report.categories.filter((c) => isScored(c.key) && (!report.blocked || c.score !== null)).map((c) => `${c.label}: ${c.score ?? "not measured"}`)),
     "",
     issues.length ? "Problems and recommendations:" : "No issues found.",
     ...issues.map((f) => `- [${f.severity === "fail" ? "Problem" : "Improve"}] ${f.title}${f.fix ? `. ${f.fix}` : ""}`),

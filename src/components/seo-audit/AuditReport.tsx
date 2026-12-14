@@ -193,6 +193,13 @@ function LighthouseStrip({ state, onRetry }: { state: PerformanceState; onRetry?
       </p>
     );
   }
+  if (state.performance.labBlocked) {
+    return (
+      <p className="mt-8 max-w-measure text-small text-pretty text-ink-soft">
+        Google Lighthouse met the same bot protection, so it has no lab scores. Real visitors’ speed from Chrome is under Speed details.
+      </p>
+    );
+  }
   return (
     <div className="mt-8">
       <p className="font-label text-label text-ink-muted uppercase">Google Lighthouse · mobile</p>
@@ -213,9 +220,13 @@ function SpeedDetails({ performance: p }: { performance: PerformanceReport }) {
     <div className="grid grid-cols-1 gap-x-6 gap-y-10 lg:grid-cols-2">
       <div>
         <h3 className="text-small font-medium text-ink">Lab metrics</h3>
-        <div className="mt-3">
-          <MetricList metrics={p.lab} />
-        </div>
+        {p.labBlocked ? (
+          <p className="mt-3 text-small text-ink-soft">Google’s lab test met the site’s bot protection, so it measured nothing.</p>
+        ) : (
+          <div className="mt-3">
+            <MetricList metrics={p.lab} />
+          </div>
+        )}
         {p.opportunities.length ? (
           <>
             <h3 className="mt-8 text-small font-medium text-ink">Biggest speed opportunities</h3>
@@ -351,6 +362,9 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
   const score = pending ? null : report.score;
   // Without Google's speed test the number leaves out a quarter of the score: shown, but never as a verdict.
   const incomplete = !blocked && performance.status === "unavailable" && score !== null;
+  const who = blocked?.provider ? `${blocked.provider}’s bot protection` : "The site’s bot protection";
+  // A blocked page shows only the categories something could be checked in.
+  const shown = report.categories.filter((c) => isScored(c.key) && (!blocked || c.score !== null || (c.key === "performance" && pending)));
   const shade = (value: number | null) => (incomplete ? "text-ink-muted" : tone(value));
 
   // Held in memory for an enquiry sent from this tab (components/site/journey.ts); never stored or sent otherwise.
@@ -385,7 +399,7 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
           </div>
           <div className="min-w-0">
             <p className={cn("font-label text-label uppercase", shade(score))}>
-              {pending ? "Waiting for Google" : score === null ? "Couldn’t read the page" : incomplete ? "Incomplete · speed not measured" : scoreLabel(score)}
+              {pending ? "Waiting for Google" : blocked ? (score === null ? "Partial check" : "Partial score") : score === null ? "No score" : incomplete ? "Incomplete · speed not measured" : scoreLabel(score)}
             </p>
             {!pending && score !== null && report.capped ? (
               <p className="mt-2 max-w-measure text-small text-pretty text-ink-soft">
@@ -398,41 +412,41 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
             <p className="mt-3 text-small text-ink-soft">
               <span className="text-signal-error">{counts.fail} {counts.fail === 1 ? "problem" : "problems"}</span> · <span className="text-saffron-800">{counts.warn} to improve</span> · {counts.pass} passed
             </p>
-            {blocked ? null : (
-              <p className="mt-2 max-w-measure text-small text-pretty text-ink-muted">
-                Technical and on-page health of this page. Rankings also depend on your content, the sites linking to you and your competition, which no single-page audit can see.
-              </p>
-            )}
+            <p className="mt-2 max-w-measure text-small text-pretty text-ink-muted">
+              {blocked
+                ? blocked.kind === "unavailable"
+                  ? "The server was too busy to show us the page, so this covers what we could check around it."
+                  : `${who} kept our checker out of the page itself, so this covers what we could check around it${score === null && !pending ? "" : ", including Google’s speed data"}.`
+                : "Technical and on-page health of this page. Rankings also depend on your content, the sites linking to you and your competition, which no single-page audit can see."}
+            </p>
           </div>
         </div>
-        {blocked ? null : (
+        {shown.length === 0 ? null : (
           <ul className="list-none border-b border-line lg:col-span-6 lg:col-start-7" aria-label="Scores by category">
-            {report.categories
-              .filter((c) => isScored(c.key))
-              .map((c) => (
-                <li key={c.key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 border-t border-line py-2.5">
-                  <span className="text-small text-ink">{c.label}</span>
-                  <span className={cn("text-small font-medium tabular-nums", tone(c.score))}>{c.score ?? (c.key === "performance" && pending ? "…" : "–")}</span>
-                  <span aria-hidden className="col-span-2 mt-1.5 block h-px bg-line">
-                    {c.score !== null ? <span className="block h-px transition-[width] duration-700 ease-out-quart" style={{ width: `${c.score}%`, background: stroke(c.score) }} /> : null}
-                  </span>
-                </li>
-              ))}
+            {shown.map((c) => (
+              <li key={c.key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 border-t border-line py-2.5">
+                <span className="text-small text-ink">{c.label}</span>
+                <span className={cn("text-small font-medium tabular-nums", tone(c.score))}>{c.score ?? (c.key === "performance" && pending ? "…" : "–")}</span>
+                <span aria-hidden className="col-span-2 mt-1.5 block h-px bg-line">
+                  {c.score !== null ? <span className="block h-px transition-[width] duration-700 ease-out-quart" style={{ width: `${c.score}%`, background: stroke(c.score) }} /> : null}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </section>
 
-      {blocked ? null : <LighthouseStrip state={performance} onRetry={onRetry} />}
+      <LighthouseStrip state={performance} onRetry={onRetry} />
 
       {/* What to fix */}
       <section aria-labelledby="audit-priorities" className="mt-section">
         {blocked ? (
           <>
-            <SectionTitle id="audit-priorities">We couldn’t read this page</SectionTitle>
+            <SectionTitle id="audit-priorities">{blocked.kind === "unavailable" ? "The server asked us to come back later" : "Bot protection kept our checker out"}</SectionTitle>
             <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
               {blocked.kind === "unavailable"
-                ? "The server said it was temporarily unavailable and asked us to come back later. Try again in a minute; if it keeps happening, search engines meet it too."
-                : `${blocked.provider ? `${blocked.provider}’s bot protection` : "The server"} answered instead of the page. Google is usually let through; check with “Test live URL” in Search Console.`}
+                ? "It said it was temporarily unavailable, so we couldn’t read the page’s content. Try again in a minute; if it keeps happening, search engines meet it too."
+                : `${who} answered our checker with a challenge instead of the page, so we couldn’t read its content: titles, headings, links and structured data. Google is usually let through (check with “Test live URL” in Search Console), but AI assistants’ crawlers, link previews and SEO tools often aren’t. Everything we could check around the page is here.`}
             </p>
           </>
         ) : issues.length > 0 ? (
@@ -448,6 +462,17 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
           <SectionTitle id="audit-priorities">Nothing to fix</SectionTitle>
         )}
       </section>
+
+      {blocked && issues.length > 0 ? (
+        <section aria-labelledby="audit-fixes" className="mt-section">
+          <SectionTitle id="audit-fixes">What to fix</SectionTitle>
+          <ul className="mt-6 list-none border-b border-line">
+            {issues.map((f) => (
+              <FindingRow key={f.id} finding={f} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/* Next step */}
       <section aria-labelledby="audit-next" className="mt-section border-t border-line bg-haze px-6 py-10 sm:px-10 print:hidden">
@@ -467,7 +492,7 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
 
       {/* Detail, one tap away */}
       <div className="mt-section border-b border-line">
-        {!blocked && performance.status === "done" ? (
+        {performance.status === "done" ? (
           <Fold title="Speed details">
             <SpeedDetails performance={performance.performance} />
           </Fold>

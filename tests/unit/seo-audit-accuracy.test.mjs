@@ -8,13 +8,13 @@ import { test } from "node:test";
 import { register } from "node:module";
 
 register("../../scripts/content/ts-resolve.mjs", import.meta.url);
-const { detectBlock } = await import("../../src/lib/seo-audit/challenge.ts");
+const { detectBlock, lighthouseMetChallenge } = await import("../../src/lib/seo-audit/challenge.ts");
 const { auditFindings, classifyLink, robotsState } = await import("../../src/lib/seo-audit/checks.ts");
 const { crawlerAccess } = await import("../../src/lib/seo-audit/crawlers.ts");
 const { readPage } = await import("../../src/lib/seo-audit/page.ts");
 const { isAllowed, parseRobots } = await import("../../src/lib/seo-audit/robots.ts");
 const { hasProperty, richResultGaps } = await import("../../src/lib/seo-audit/schema-rules.ts");
-const { categoryScores, overallScore, prioritise } = await import("../../src/lib/seo-audit/score.ts");
+const { categoryScores, overallScore, partialScore, PARTIAL_CAP, prioritise } = await import("../../src/lib/seo-audit/score.ts");
 const { trackingParams, withoutTracking } = await import("../../src/lib/seo-audit/url.ts");
 const { DOCUMENTED_IDS } = await import("../../src/lib/seo-audit/methodology.ts");
 const { auditLine, journeyLines } = await import("../../src/lib/enquiry-journey.ts");
@@ -76,6 +76,27 @@ test("a blocked page is not scored as content: no false failures from the challe
   for (const id of ["status", "content-type", "noindex", "title", "h1", "canonical", "og", "schema", "ttfb", "hsts", "words"]) assert.equal(f[id], undefined, `${id} must not be judged from a challenge page`);
   assert.equal(f.robots.severity, "pass", "site-wide checks that did complete still report");
   assert.ok(!findings.some((x) => x.severity === "fail"), "nothing on the page is called a failure");
+});
+
+test("Google's test behind the same bot protection is recognised, Cloudflare's passive scripts are not", () => {
+  const requests = (...urls) => ({ "network-requests": { details: { items: urls.map((url) => ({ url })) } } });
+  assert.equal(lighthouseMetChallenge({ "http-status-code": { score: 0 } }), true, "an error status means the page wasn't reached");
+  assert.equal(lighthouseMetChallenge(requests("https://kew.org/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1")), true);
+  assert.equal(lighthouseMetChallenge(requests("https://geo.captcha-delivery.com/captcha/")), true);
+  assert.equal(lighthouseMetChallenge(requests("https://example.com/cdn-cgi/challenge-platform/scripts/jsd/main.js")), false, "bot detection on an ordinary page");
+  assert.equal(lighthouseMetChallenge(requests("https://challenges.cloudflare.com/turnstile/v0/api.js")), false, "a form's Turnstile CAPTCHA");
+  assert.equal(lighthouseMetChallenge({ "http-status-code": { score: 1 }, ...requests("https://example.com/") }), false);
+});
+
+test("a blocked page gets a partial score only with speed data, and never reaches “Good”", () => {
+  const blocked = detectBlock(403, { server: "cloudflare" }, fixture("cloudflare-challenge.html"));
+  const siteWide = auditFindings(fetched({ status: 403, headers: { "content-type": "text/html", server: "cloudflare" }, blocked }), null, site());
+  assert.equal(partialScore(categoryScores(siteWide), siteWide), null, "a few site-wide checks are too little to score");
+  const fast = [...siteWide, { id: "lighthouse", category: "performance", severity: "pass", weight: 10, title: "", detail: "" }, { id: "cwv", category: "performance", severity: "pass", weight: 10, title: "", detail: "" }];
+  const partial = partialScore(categoryScores(fast), fast);
+  assert.ok(partial && partial.score <= PARTIAL_CAP, `partial score ${partial?.score} stays below “Good”`);
+  const slow = [...siteWide, { id: "lighthouse", category: "performance", severity: "fail", weight: 10, title: "", detail: "" }];
+  assert.ok(partialScore(categoryScores(slow), slow).score < partial.score, "speed still moves it");
 });
 
 test("robots.txt and sitemap answered by protection are unverified, not missing", () => {

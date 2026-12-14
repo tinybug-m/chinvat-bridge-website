@@ -90,6 +90,8 @@ export interface PerformanceReport {
   opportunities: { title: string; savings: string | null }[];
   /** Lighthouse SEO audits this page fails (titles), e.g. tap targets or uncrawlable links. */
   seoIssues?: string[];
+  /** Lighthouse met bot protection instead of the page: no lab scores, only real visitors' data. */
+  labBlocked?: boolean;
 }
 
 /** Bot protection or a refusal answered instead of the page: what we saw, so the report can say so. */
@@ -124,7 +126,7 @@ export interface AuditReport {
   finalUrl: string;
   /** ISO time the audit ran. */
   auditedAt: string;
-  /** 0–100, or null when the page itself could not be read (blocked), so there is nothing fair to score. */
+  /** 0–100. When the page itself could not be read (blocked): a partial score once Google's speed data is in, else null. */
   score: number | null;
   /** Set when bot protection or a refusal answered instead of the page. */
   blocked?: Blocked;

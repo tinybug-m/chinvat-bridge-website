@@ -1,4 +1,5 @@
 import "server-only";
+import { lighthouseMetChallenge } from "./challenge";
 import type { Metric, PerformanceReport } from "./types";
 
 /*
@@ -36,7 +37,7 @@ interface LighthouseAudit {
   score?: number | null;
   displayValue?: string;
   scoreDisplayMode?: string;
-  details?: { type?: string; overallSavingsMs?: number };
+  details?: { type?: string; overallSavingsMs?: number; items?: { url?: string }[] };
   /** Lighthouse 11+: estimated savings per metric, in ms (CLS unitless). */
   metricSavings?: Record<string, number>;
 }
@@ -89,6 +90,12 @@ export async function runPageSpeed(url: string, signal?: AbortSignal): Promise<P
           }),
         }
       : null;
+
+  if (lighthouseMetChallenge(audits)) {
+    // The lab run timed the challenge. Real visitors' data (Chrome UX Report) is still the site's own.
+    if (!field) throw new PageSpeedUnavailable("Google’s test met the same bot protection, so it couldn’t measure the page.");
+    return { strategy: "mobile", labBlocked: true, seoIssues: [], scores: { performance: null, accessibility: null, bestPractices: null, seo: null }, lab: [], field, opportunities: [] };
+  }
 
   const opportunities = Object.values(audits)
     // Opportunities (Lighthouse ≤12) and insights (13+) alike: failing audits with a time saving.
