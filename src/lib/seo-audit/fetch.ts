@@ -156,7 +156,8 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
     const deadline = setTimeout(() => fail(new FetchFailure("timeout", `No complete response within ${Math.round(options.timeoutMs / 1000)} seconds.`)), options.timeoutMs);
     request.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "EBLOCKED") return fail(new FetchFailure("blocked", "That site resolves to a private network address, so it can’t be audited."));
-      if (error.code === "ENOTFOUND" || error.code === "EAI_AGAIN" || error.code === "ENODATA") {
+      // EAI_AGAIN is a temporary resolver failure, not proof the domain is missing: it stays "network".
+      if (error.code === "ENOTFOUND" || error.code === "ENODATA") {
         return fail(new FetchFailure("dns", `The domain ${url.hostname} could not be found.`));
       }
       if (/CERT|SSL|TLS/i.test(error.code ?? "") || /certificate|ssl|tls/i.test(error.message)) {

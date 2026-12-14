@@ -36,6 +36,8 @@ interface PageMetadataInput {
   description: string;
   /** Path of the page, e.g. "/pricing"; resolved against metadataBase. */
   path: string;
+  /** A share image of the page's own (1200×630), instead of the site's. */
+  image?: { url: string; alt: string };
 }
 
 /**
@@ -43,13 +45,14 @@ interface PageMetadataInput {
  * are set in full, since a page that leaves one out inherits the root layout's, which describes
  * the homepage. The Twitter card takes its image from openGraph (Next fills it in).
  */
-export function pageMetadata({ title, description, path }: PageMetadataInput, settings?: Pick<SiteSettings, "siteName" | "ogImageAlt">): Metadata {
+export function pageMetadata({ title, description, path, image }: PageMetadataInput, settings?: Pick<SiteSettings, "siteName" | "ogImageAlt">): Metadata {
   const socialTitle = `${title} — ${settings?.siteName ?? SITE_NAME}`;
+  const shared = settings ? sharedOpenGraph(settings) : SHARED_OPEN_GRAPH;
   return {
     title,
     description,
     alternates: { canonical: path },
-    openGraph: { ...(settings ? sharedOpenGraph(settings) : SHARED_OPEN_GRAPH), type: "website", url: path, title: socialTitle, description },
+    openGraph: { ...shared, ...(image ? { images: [{ ...image, width: 1200, height: 630 }] } : {}), type: "website", url: path, title: socialTitle, description },
     twitter: { card: "summary_large_image", title: socialTitle, description },
   };
 }

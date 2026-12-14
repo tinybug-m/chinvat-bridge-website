@@ -35,15 +35,25 @@ function check(field: Field, value: string): string | undefined {
   return isEmail(v) ? undefined : "Check the address, like name@company.com.";
 }
 
+/** The form's opening values: empty, or a first line about the SEO audit just run (components/site/journey.ts). */
+function fromAudit(): typeof EMPTY {
+  const audit = readJourney().audit;
+  if (!audit) return EMPTY;
+  const scored = audit.score === null ? "" : ` (score ${audit.score}/100)`;
+  return { ...EMPTY, need: "SEO & Growth", message: `I ran your free SEO audit on ${audit.page}${scored} and would like help with what it found.` };
+}
+
 export function EnquiryForm({ progressive = false, messageLabel = "How can we help?", placeholder }: { progressive?: boolean; messageLabel?: string; placeholder: string }) {
   const id = useId();
   const { cue, kick } = useDuo();
   const { reportKeystroke } = useWindyChat();
-  const [values, setValues] = useState(EMPTY);
+  // Arriving from an SEO audit, the message starts for them (they can change every word). The audit only
+  // exists in this tab's memory after a client-side visit, so the server and a fresh load render EMPTY alike.
+  const [values, setValues] = useState(fromAudit);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [failure, setFailure] = useState("");
   const [sentTo, setSentTo] = useState("");
-  const [revealed, setRevealed] = useState(!progressive);
+  const [revealed, setRevealed] = useState(() => !progressive || Boolean(readJourney().audit));
   const [pending, start] = useTransition();
   const trap = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLHeadingElement>(null);

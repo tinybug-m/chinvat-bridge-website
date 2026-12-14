@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import Link from "next/link";
 import { ArticleBody } from "@/components/insights/ArticleBody";
 import { ArticleEnd } from "@/components/insights/ArticleEnd";
 import { InsightCover } from "@/components/insights/InsightCover";
@@ -26,7 +27,7 @@ interface PageProps {
  * (article_redirect). Related reading and link targets use the cached article list, not a new query.
  */
 export const dynamicParams = true;
-export const revalidate = 86400;
+export const revalidate = 3600;
 
 export async function generateStaticParams() {
   return (await getPublishedPosts()).map((post) => ({ slug: post.meta.slug }));
@@ -186,7 +187,23 @@ export default async function InsightArticlePage({ params }: PageProps) {
           </Prose>
         </Container>
 
-        <ArticleEnd related={related} />
+        {post.meta.category === "SEO & Discovery" ? (
+          <ArticleEnd
+            related={related}
+            title="See where your own site stands."
+            lede={
+              <>
+                Run a page through our{" "}
+                <Link href="/tools/seo-audit" className="text-cobalt-700 underline decoration-cobalt-700/35 underline-offset-[0.22em] hover:decoration-cobalt-700">
+                  free SEO audit tool
+                </Link>
+                , or tell us what you&rsquo;re working on.
+              </>
+            }
+          />
+        ) : (
+          <ArticleEnd related={related} />
+        )}
       </article>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />

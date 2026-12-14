@@ -46,6 +46,8 @@ export interface ParsedPage {
   /** Script tags in <head> with a src and no async, defer or type=module. */
   blockingScripts: number;
   scripts: number;
+  /** Tag names of elements carrying data-nosnippet (Google honours it on span, div and section only). */
+  dataNosnippet: string[];
   /** http:// subresources on an https page. */
   insecureResources: string[];
   wordCount: number;
@@ -143,6 +145,8 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
     .querySelectorAll("h1, h2, h3, h4, h5, h6")
     .map((h) => ({ level: Number(h.tagName[1]), text: clean(h.text) }));
 
+  const dataNosnippet = root.querySelectorAll("[data-nosnippet]").map((el) => el.tagName.toLowerCase());
+
   // Visible text: drop what never renders as words.
   const body = root.querySelector("body") ?? root;
   for (const el of body.querySelectorAll("script, style, noscript, template, svg, iframe")) el.remove();
@@ -174,6 +178,7 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
     favicon: linkTags.some((l) => rels(l).some((r) => r === "icon" || r === "apple-touch-icon")),
     blockingScripts,
     scripts: scripts.length,
+    dataNosnippet,
     insecureResources,
     wordCount,
     textSample: text.slice(0, 400),

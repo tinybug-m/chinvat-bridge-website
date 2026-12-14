@@ -2,14 +2,18 @@
 // from the welded mark geometry, with the real brand fonts.
 //
 //   node scripts/brand/render-brand-assets.mjs [--preview <dir>]
+//   node scripts/brand/render-brand-assets.mjs --only seo-audit
 //
 // --preview also writes small-size candidates to <dir> for inspection.
+// --only seo-audit renders just the SEO audit tool's share card
+// (public/images/tools/seo-audit-og.png, named in the tool pages' metadata), leaving the other assets untouched.
 import { chromium } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
 const previewDir = process.argv.includes("--preview") ? process.argv[process.argv.indexOf("--preview") + 1] : null;
+const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
 
 const geometry = read("src/components/brand/mark-geometry.ts").toString();
 const pathOf = (name) => geometry.match(new RegExp(`export const ${name} = "([^"]+)"`))[1];
@@ -84,6 +88,13 @@ const ogCss = `
 .caption{position:absolute;left:705px;width:400px;top:72px;display:flex;justify-content:space-between;font-family:BrandMono;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5B6872}
 .mark{position:absolute;left:690px;top:120px}`;
 
+// The SEO audit tool's card: the same frame and mark, its own words.
+const ogTool = og
+  .replace('<p class="eyebrow">UK Based // Working Globally</p>', '<p class="eyebrow">Free tool</p>')
+  .replace('<p class="word">Chinvat Bridge</p>', '<p class="word">SEO audit</p>')
+  .replace('<p class="line">AI, Automation, Software &amp; SEO</p>', '<p class="line">Can search engines and AI assistants read your page? Every check explained.</p>')
+  .replace('<p class="foot">chinvatbridge.com</p>', '<p class="foot">chinvatbridge.com/tools/seo-audit</p>');
+
 const browser = await chromium.launch();
 const page = await browser.newPage();
 const shoot = async (html, width, height, path, { transparent = false, css = "" } = {}) => {
@@ -105,6 +116,12 @@ const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEWBOX}">
 writeFileSync(new URL("src/app/icon.svg", root), iconSvg);
 
 const out = (path) => new URL(path, root).pathname;
+if (only === "seo-audit") {
+  await shoot(ogTool, 1200, 630, out("public/images/tools/seo-audit-og.png"), { css: ogCss });
+  await browser.close();
+  console.log("SEO audit share card written");
+  process.exit(0);
+}
 await shoot(og, 1200, 630, out("src/app/opengraph-image.png"), { css: ogCss });
 await shoot(apple, 180, 180, out("src/app/apple-icon.png"));
 await shoot(markSvg("glass", 'width="512" height="498"'), 512, 498, out("public/brand/chinvat-bridge-mark.png"), { transparent: true });

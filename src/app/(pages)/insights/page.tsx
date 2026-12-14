@@ -22,8 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({ title: seo.title, description: seo.description, path: "/insights" });
 }
 
-// Refreshed by publication events (tags editorial:articles, editorial:doc:page:/insights); daily revalidation is a safety net.
-export const revalidate = 86400;
+// Refreshed by publication events (tags editorial:articles, editorial:doc:page:/insights); hourly revalidation is a safety net.
+export const revalidate = 3600;
 
 export default async function InsightsIndexPage() {
   // Published articles only: drafts are reviewed in the editorial desk, never on the site.

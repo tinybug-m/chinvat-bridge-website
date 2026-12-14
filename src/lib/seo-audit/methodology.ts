@@ -1,0 +1,322 @@
+import type { CategoryKey } from "./types";
+
+/*
+ * What the methodology page (/tools/seo-audit/methodology) says about each check: what it looks at,
+ * how it is judged, and where the rule comes from. Every finding id the engine can produce
+ * (lib/seo-audit/checks.ts) has an entry, and tests/unit/seo-audit.test.mjs fails when one is missing,
+ * so a report's "How we check this" link always lands on a real section. Plain data, so the page
+ * renders it on the server and the report ships none of it.
+ */
+
+export interface MethodCheck {
+  /** The finding ids this entry documents; the first is the anchor, the others get their own anchors too. */
+  ids: string[];
+  name: string;
+  /** What is checked and how each outcome is judged. */
+  judged: string;
+  source?: { label: string; href: string };
+}
+
+export interface MethodSection {
+  key: CategoryKey;
+  title: string;
+  intro: string;
+  checks: MethodCheck[];
+}
+
+const GOOGLE = "https://developers.google.com/search/docs";
+
+export const METHOD_UPDATED = "2026-12-06";
+
+export const METHOD_SECTIONS: MethodSection[] = [
+  {
+    key: "indexing",
+    title: "Crawling and indexing",
+    intro: "Whether search engines can fetch the page and are allowed to index it. The heaviest category: nothing else matters if the page can't be indexed.",
+    checks: [
+      {
+        ids: ["blocked"],
+        name: "Bot protection",
+        judged:
+          "When Cloudflare, Vercel, AWS WAF, DataDome, Imperva, Sucuri, HUMAN or Akamai answers with a challenge or block page (recognised by their headers or page text), or the server answers 403 or 429, we don't read the response as the page. Checks that need the page are skipped and there is no score. Protection services verify search crawlers by IP address and usually let them through, so this is reported as not checked, never as a failure.",
+        source: { label: "Google: URL Inspection tool", href: "https://support.google.com/webmasters/answer/9012289" },
+      },
+      {
+        ids: ["status"],
+        name: "HTTP status",
+        judged: "A problem when the page answers 4xx or 5xx: such pages are dropped from results. A critical problem, so the overall score is capped at 40.",
+        source: { label: "Google: HTTP status codes and network errors", href: `${GOOGLE}/crawling-indexing/http-network-errors` },
+      },
+      {
+        ids: ["redirects", "redirect-type"],
+        name: "Redirects",
+        judged: "One redirect passes. A chain of two or more is a recommendation (each hop costs a round trip). A 302 or 307 on the way is a recommendation to use 301 or 308 for permanent moves.",
+        source: { label: "Google: redirects and Google Search", href: `${GOOGLE}/crawling-indexing/301-redirects` },
+      },
+      {
+        ids: ["content-type"],
+        name: "HTML page",
+        judged: "A critical problem when the address returns something other than HTML, since there is no page to read.",
+      },
+      {
+        ids: ["noindex", "nofollow"],
+        name: "Robots meta tag and X-Robots-Tag",
+        judged:
+          "noindex in a robots or googlebot meta tag, or in an X-Robots-Tag header for all crawlers or Googlebot, is a critical problem (the page can't appear in results). nofollow is a recommendation to check it is deliberate.",
+        source: { label: "Google: robots meta tag specifications", href: `${GOOGLE}/crawling-indexing/robots-meta-tag` },
+      },
+      {
+        ids: ["robots", "robots-bing"],
+        name: "robots.txt",
+        judged:
+          "Read as Google reads it (RFC 9309): the most specific user-agent group applies and the longest matching rule decides, Allow winning a tie. Blocking Googlebot from the page, or a robots.txt that answers 5xx, is a critical problem. A 4xx (other than 429) means no robots.txt, which Google treats as allowing everything. A challenge, refusal, rate limit or timeout is reported as not checked. Blocking Bingbot is a recommendation.",
+        source: { label: "Google: how Google interprets robots.txt", href: `${GOOGLE}/crawling-indexing/robots/robots_txt` },
+      },
+      {
+        ids: ["sitemap", "sitemap-robots", "sitemap-page"],
+        name: "XML sitemap",
+        judged:
+          "We read the sitemaps robots.txt declares (else /sitemap.xml). A sitemap that isn't valid XML is a problem; none at all is a recommendation (Google says small, well-linked sites may not need one); one robots.txt doesn't declare is a recommendation. Whether it lists this page, with or without tracking parameters and a trailing slash, is a note.",
+        source: { label: "Google: sitemaps overview", href: `${GOOGLE}/crawling-indexing/sitemaps/overview` },
+      },
+      {
+        ids: ["canonical", "canonical-https"],
+        name: "Canonical URL",
+        judged:
+          "From the link tag or the Link header. Conflicting canonicals are a problem (Google ignores them all). None, one pointing elsewhere, or one differing only by protocol, www or a trailing slash, is a recommendation. Tracking parameters (utm_*, gclid, fbclid, msclkid and similar) are ignored: a canonical that drops them is correct. Other query parameters count, because they may choose a different page.",
+        source: { label: "Google: consolidate duplicate URLs", href: `${GOOGLE}/crawling-indexing/consolidate-duplicate-urls` },
+      },
+      {
+        ids: ["hreflang"],
+        name: "hreflang",
+        judged: "When present: invalid codes or no entry for the page itself are recommendations; no x-default is a note.",
+        source: { label: "Google: localized versions of your pages", href: `${GOOGLE}/specialty/international/localized-versions` },
+      },
+      {
+        ids: ["soft-404"],
+        name: "Soft 404",
+        judged: "A recommendation, not scored, when a page answering 200 has a title or main heading saying it wasn't found (404, “page not found”) and under 400 words. An article about 404 errors can trip it, so it never moves the score.",
+        source: { label: "Google: soft 404 errors", href: `${GOOGLE}/crawling-indexing/http-network-errors#soft-404-errors` },
+      },
+    ],
+  },
+  {
+    key: "access",
+    title: "Search engines and AI assistants",
+    intro:
+      "What robots.txt and the page's snippet rules let search engines and AI assistants do. Reported, never scored: there is no defensible single number for AI visibility, and permission in robots.txt is not proof of access, because firewalls can still turn crawlers away and only the crawler itself can see that.",
+    checks: [
+      {
+        ids: ["ai-crawlers", "ai-user-fetchers", "ai-training"],
+        name: "AI crawlers in robots.txt",
+        judged:
+          "For each crawler in the table below, the robots.txt rule that applies to this page. Blocking an AI search crawler is a recommendation to check it is deliberate. Blocking a user-triggered fetcher or a training crawler is a note: opting out of training is a legitimate choice and doesn't remove a site from search.",
+      },
+      {
+        ids: ["nosnippet", "max-snippet", "snippets"],
+        name: "nosnippet and max-snippet",
+        judged:
+          "From the robots and googlebot meta tags and the X-Robots-Tag header. nosnippet (or max-snippet:0) is a recommendation to check it is deliberate: Google shows no text snippet and doesn't use the content as direct input for AI Overviews or AI Mode, and Apple doesn't use it as context for AI answers. A max-snippet limit is a note, or a recommendation under 50 characters. Other AI assistants set their own rules.",
+        source: { label: "Google: robots meta tag specifications", href: `${GOOGLE}/crawling-indexing/robots-meta-tag` },
+      },
+      {
+        ids: ["data-nosnippet", "data-nosnippet-invalid"],
+        name: "data-nosnippet",
+        judged: "A note when parts of the page are kept out of snippets. A recommendation when the attribute sits on an element other than span, div or section, where Google ignores it.",
+        source: { label: "Google: data-nosnippet", href: `${GOOGLE}/crawling-indexing/robots-meta-tag#data-nosnippet-attr` },
+      },
+    ],
+  },
+  {
+    key: "content",
+    title: "On-page content",
+    intro: "What the page says about itself in its HTML. Google sets no length for titles or descriptions and ranks no word count, so lengths and counts are notes, never deductions.",
+    checks: [
+      {
+        ids: ["title", "title-multiple"],
+        name: "Title",
+        judged: "No title is a problem. A placeholder title (Home, Untitled, Index) is a recommendation. More than one title tag is a recommendation.",
+        source: { label: "Google: title links", href: `${GOOGLE}/appearance/title-link` },
+      },
+      {
+        ids: ["title-length"],
+        name: "Title length",
+        judged: "A note when the title is likely to be cut off (about 600 pixels in Google's 20px Arial on desktop, measured per character) or shorter than 30 characters. Not scored.",
+      },
+      {
+        ids: ["description", "description-multiple", "description-duplicate", "description-length"],
+        name: "Meta description",
+        judged: "None is a recommendation (Google writes a snippet from the page instead). More than one is a recommendation. Length (snippets are usually cut near 160 characters) and repeating the title are notes.",
+        source: { label: "Google: control your snippets", href: `${GOOGLE}/appearance/snippet` },
+      },
+      {
+        ids: ["h1", "heading-order"],
+        name: "Headings",
+        judged: "No H1, or an empty one, is a recommendation. Several H1s pass. Skipped heading levels are a note for screen reader users; search engines don't need a perfect outline.",
+        source: { label: "Google: SEO starter guide", href: `${GOOGLE}/fundamentals/seo-starter-guide` },
+      },
+      {
+        ids: ["words"],
+        name: "Text in the HTML",
+        judged: "The number of words in the HTML as served, as a note. Very little text points to the JavaScript rendering check under Technical.",
+      },
+      {
+        ids: ["lang", "keywords"],
+        name: "Language and meta keywords",
+        judged: "No lang attribute on <html>, or an invalid code, is a recommendation. A meta keywords tag is a note: Google ignores it.",
+        source: { label: "W3C: declaring language in HTML", href: "https://www.w3.org/International/questions/qa-html-language-declarations" },
+      },
+    ],
+  },
+  {
+    key: "technical",
+    title: "Technical",
+    intro: "How the page is served. When bot protection answered, checks of the response's own headers and timing are skipped: they would describe the challenge.",
+    checks: [
+      {
+        ids: ["https", "http-redirect", "www"],
+        name: "HTTPS and one version of the domain",
+        judged: "Not served over HTTPS, or http:// served without a redirect, is a problem. A temporary http-to-https redirect, or www and the bare domain both serving the site, is a recommendation.",
+        source: { label: "Google: page experience", href: `${GOOGLE}/appearance/page-experience` },
+      },
+      { ids: ["hsts"], name: "HSTS", judged: "A note: security, not search, so not scored." },
+      {
+        ids: ["ttfb"],
+        name: "Server response time",
+        judged: "Time to first byte from our server, measured once: under 0.8 s passes, under 1.8 s is a recommendation, slower is a problem. A CDN cache hit passes whatever the distance.",
+        source: { label: "web.dev: time to first byte", href: "https://web.dev/articles/ttfb" },
+      },
+      { ids: ["compression", "html-size"], name: "Compression and HTML size", judged: "HTML over 1.4 KB sent uncompressed, or HTML over 1 MB, is a recommendation." },
+      {
+        ids: ["viewport"],
+        name: "Mobile viewport",
+        judged: "No viewport meta tag is a problem (Google indexes the mobile version). A viewport that blocks zooming is a recommendation (WCAG 1.4.4).",
+        source: { label: "Google: mobile-first indexing", href: `${GOOGLE}/crawling-indexing/mobile/mobile-sites-mobile-first-indexing` },
+      },
+      { ids: ["doctype", "charset", "meta-refresh", "blocking-scripts"], name: "Document basics", judged: "No doctype, no character encoding, a meta refresh, or more than two render-blocking scripts in the head: each a recommendation." },
+      {
+        ids: ["favicon"],
+        name: "Favicon",
+        judged: "None declared is a recommendation: Google shows it beside results.",
+        source: { label: "Google: favicons in search results", href: `${GOOGLE}/appearance/favicon-in-search` },
+      },
+      {
+        ids: ["mixed-content"],
+        name: "Mixed content",
+        judged: "Resources loaded over http:// on an https page are a problem: browsers block or flag them.",
+        source: { label: "web.dev: mixed content", href: "https://web.dev/articles/what-is-mixed-content" },
+      },
+      {
+        ids: ["rendering"],
+        name: "JavaScript-only content",
+        judged: "A recommendation when the HTML as served has under 80 words and three or more scripts: the content probably appears only after JavaScript runs, which Google handles later and many other crawlers and AI assistants don't handle at all.",
+        source: { label: "Google: JavaScript SEO basics", href: `${GOOGLE}/crawling-indexing/javascript/javascript-seo-basics` },
+      },
+    ],
+  },
+  {
+    key: "performance",
+    title: "Performance",
+    intro: "From Google PageSpeed Insights on a simulated phone. When it doesn't answer, the score comes from the other categories.",
+    checks: [
+      {
+        ids: ["cwv"],
+        name: "Core Web Vitals (real visitors)",
+        judged: "From the Chrome UX Report (28 days of real Chrome users, for the page or else the whole site): good passes, needs improvement is a recommendation, poor is a problem. Without enough traffic it is a note.",
+        source: { label: "Google: Core Web Vitals and Search", href: `${GOOGLE}/appearance/core-web-vitals` },
+      },
+      {
+        ids: ["lighthouse"],
+        name: "Lighthouse lab score",
+        judged: "90 or more passes; anything lower is a recommendation, never a problem: it is one simulated load, and Google's page experience signals use real visitors' data.",
+        source: { label: "Chrome: Lighthouse performance scoring", href: "https://developer.chrome.com/docs/lighthouse/performance/performance-scoring" },
+      },
+    ],
+  },
+  {
+    key: "links",
+    title: "Links",
+    intro: "The page's links, and up to 20 internal and 10 external ones tested (followed links only).",
+    checks: [
+      {
+        ids: ["broken"],
+        name: "Broken links",
+        judged: "Only a 404 or 410, or a domain that doesn't exist, counts as broken (a problem). A HEAD request is tried first, then GET when a server refuses HEAD.",
+        source: { label: "Google: make your links crawlable", href: `${GOOGLE}/crawling-indexing/links-crawlable` },
+      },
+      {
+        ids: ["links-unverified"],
+        name: "Links we couldn't check",
+        judged: "401 or 407 (sign-in required), 403, 451 or 999 (access refused), 429 (rate-limited), 5xx (server error), timeouts and bot challenges are reported as not checked, never as broken: login pages and social networks often refuse automated checks.",
+      },
+      {
+        ids: ["internal", "anchor-empty", "anchor-generic", "nofollow-internal", "insecure-internal"],
+        name: "Link text and internal links",
+        judged: "No internal links, links with no text, generic text (“click here”, “read more”), nofollow on your own links, or internal links to http://: each a recommendation.",
+      },
+    ],
+  },
+  {
+    key: "images",
+    title: "Images",
+    intro: "Images in the HTML as served.",
+    checks: [
+      {
+        ids: ["alt", "dimensions", "lazy"],
+        name: "Alt text, dimensions, lazy loading",
+        judged: "Images without an alt attribute, without width and height (layout shift), or more than six images with none lazy-loaded: each a recommendation.",
+        source: { label: "Google: image SEO best practices", href: `${GOOGLE}/appearance/google-images` },
+      },
+      { ids: ["formats", "none"], name: "Formats", judged: "Every image in JPEG, PNG, GIF or BMP is a note (WebP and AVIF are usually smaller). No images is a note." },
+    ],
+  },
+  {
+    key: "structured",
+    title: "Structured data",
+    intro:
+      "Validity and Google rich-result eligibility are separate questions. Requirements follow Google Search Central's documentation for each type: missing required properties make a type ineligible for its rich result; missing recommended ones don't; neither affects ranking. Only JSON-LD is checked property by property; microdata types are listed.",
+    checks: [
+      {
+        ids: ["jsonld-invalid", "jsonld-context"],
+        name: "Valid JSON-LD",
+        judged: "A block that isn't valid JSON is a problem. A block without a schema.org @context is a recommendation.",
+        source: { label: "Google: structured data general guidelines", href: `${GOOGLE}/appearance/structured-data/sd-policies` },
+      },
+      {
+        ids: ["schema", "schema-org"],
+        name: "Structured data present",
+        judged: "None at all is a recommendation. A homepage without Organization (or LocalBusiness or Person) markup is a recommendation.",
+        source: { label: "Google: Organization structured data", href: `${GOOGLE}/appearance/structured-data/organization` },
+      },
+      {
+        ids: ["schema-fields", "schema-recommended"],
+        name: "Rich-result eligibility",
+        judged:
+          "Required properties per type: Product (name, and offers, review or aggregateRating); Software app, including WebApplication and MobileApplication (name, offers.price, and aggregateRating or review); Breadcrumb (itemListElement); Local business (name, address); Event (name, startDate, location); Recipe (name, image); Job posting (title, description, datePosted, hiringOrganization, and jobLocation or applicantLocationRequirements); Video (name, thumbnailUrl, uploadDate); Review snippet (itemReviewed, author, reviewRating.ratingValue). Article and Organization have no required properties, so they are never called ineligible; their recommended properties are a note.",
+        source: { label: "Google: structured data search gallery", href: `${GOOGLE}/appearance/structured-data/search-gallery` },
+      },
+      {
+        ids: ["schema-retired"],
+        name: "Retired rich results",
+        judged: "A note for markup Google no longer shows rich results for: FAQPage (since May 2026), HowTo (2023), Course info, ClaimReview and SpecialAnnouncement (2025), and practice problems (2026). The markup does no harm.",
+        source: { label: "Google: simplifying the search results page", href: "https://developers.google.com/search/blog/2025/06/simplifying-search-results" },
+      },
+    ],
+  },
+  {
+    key: "social",
+    title: "Social sharing",
+    intro: "How shared links look. Reported, not part of the overall score: sharing isn't search.",
+    checks: [
+      {
+        ids: ["og", "og-image-url", "twitter"],
+        name: "Open Graph and X cards",
+        judged: "A missing og:title or og:image, or a relative og:image URL, is a recommendation. Other missing og: tags and a missing twitter:card are notes.",
+        source: { label: "The Open Graph protocol", href: "https://ogp.me/" },
+      },
+    ],
+  },
+];
+
+/** Every documented finding id, for the coverage test. */
+export const DOCUMENTED_IDS = new Set(METHOD_SECTIONS.flatMap((s) => s.checks.flatMap((c) => c.ids)));

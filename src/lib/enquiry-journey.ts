@@ -8,6 +8,7 @@ export interface JourneyInput {
   entry?: unknown;
   referrer?: unknown;
   previous?: unknown;
+  audit?: unknown;
 }
 
 const oneLine = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\r\n]+/g, " ").trim().slice(0, max) : "");
@@ -33,13 +34,29 @@ export const hostName = (value: unknown) => {
   return /^[a-z0-9.-]+$/.test(host) ? host : "";
 };
 
+/** An audited page as host and path (example.com/services), nothing else. */
+const AUDITED = /^[a-z0-9.-]+\.[a-z]{2,}(\/[\w\-./%~@]*)?$/i;
+
+/** The SEO audit the visitor ran before writing, as one line; empty when there was none or it doesn't check out. */
+export function auditLine(audit: unknown): string {
+  if (!audit || typeof audit !== "object") return "";
+  const { page, score, problems } = audit as Record<string, unknown>;
+  const where = oneLine(page, 200);
+  if (!AUDITED.test(where)) return "";
+  const scored = typeof score === "number" && Number.isInteger(score) && score >= 0 && score <= 100 ? `score ${score}/100` : "no score (the page couldn't be read)";
+  const count = typeof problems === "number" && Number.isInteger(problems) && problems >= 0 && problems < 1000 ? `, ${problems} to fix` : "";
+  return `SEO audit run: ${where} (${scored}${count})`;
+}
+
 /** Which pages led to the enquiry, so the team can see what prompted it. Empty when unknown. */
 export function journeyLines(journey: JourneyInput | undefined): string[] {
   const entry = sitePath(journey?.entry);
   const referrer = hostName(journey?.referrer);
   const previous = sitePath(journey?.previous);
+  const audit = auditLine(journey?.audit);
   return [
     ...(entry ? [`First page: ${entry}${referrer ? ` (from ${referrer})` : " (direct or unknown)"}`] : []),
     ...(previous && previous !== entry ? [`Page before contact: ${previous}`] : []),
+    ...(audit ? [audit] : []),
   ];
 }

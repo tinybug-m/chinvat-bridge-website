@@ -1,17 +1,21 @@
-import { scoreLabel } from "@/lib/seo-audit/score";
+import { isScored, scoreLabel } from "@/lib/seo-audit/score";
 import type { AuditReport } from "@/lib/seo-audit/types";
 
 /** The report as plain text, for pasting into an email, ticket or chat. */
 export function reportSummary(report: AuditReport, link: string): string {
   const issues = report.findings.filter((f) => f.severity === "fail" || f.severity === "warn");
+  const unverified = report.findings.filter((f) => f.severity === "unverified");
   const lines = [
     `SEO audit: ${report.finalUrl}`,
-    `Score: ${report.score}/100 (${scoreLabel(report.score)}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`,
+    report.score === null
+      ? `No score: ${report.blocked?.provider ? `${report.blocked.provider}'s bot protection` : "the server"} answered instead of the page (HTTP ${report.blocked?.status ?? "?"}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`
+      : `Score: ${report.score}/100 (${scoreLabel(report.score)}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`,
     "",
-    ...report.categories.map((c) => `${c.label}: ${c.score ?? "not measured"}`),
+    ...(report.score === null ? [] : report.categories.filter((c) => isScored(c.key)).map((c) => `${c.label}: ${c.score ?? "not measured"}`)),
     "",
-    issues.length ? "To fix and improve:" : "No issues found.",
-    ...issues.map((f) => `- [${f.severity === "fail" ? "Fix" : "Improve"}] ${f.title}${f.fix ? `. ${f.fix}` : ""}`),
+    issues.length ? "Problems and recommendations:" : "No issues found.",
+    ...issues.map((f) => `- [${f.severity === "fail" ? "Problem" : "Improve"}] ${f.title}${f.fix ? `. ${f.fix}` : ""}`),
+    ...(unverified.length ? ["", "Not checked:", ...unverified.map((f) => `- ${f.title}`)] : []),
     "",
     `Full report: ${link}`,
   ];
