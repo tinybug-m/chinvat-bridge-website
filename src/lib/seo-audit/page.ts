@@ -62,6 +62,8 @@ export interface ParsedPage {
   telLinks: number;
   /** A UK postcode in the visible text, when there is one. */
   postcode: string | null;
+  /** Places in the UK addresses on the page: each postcode's post town first, then nearby place words. */
+  places: string[];
   /** The latest year in a copyright notice (“© 2011”), when there is one. */
   copyrightYear: number | null;
   wordCount: number;
@@ -72,6 +74,15 @@ export interface ParsedPage {
 const PLACEHOLDERS = [
   /lorem ipsum/i,
   /dolor sit amet/i,
+  // The rest of the classic placeholder text, which demo themes use just as often as its first line.
+  /sed ut perspiciatis/i,
+  /consectetur adipiscing elit/i,
+  /ut enim ad minim veniam/i,
+  /duis aute irure dolor/i,
+  /excepteur sint occaecat/i,
+  /nemo enim ipsam voluptatem/i,
+  /at vero eos et accusamus/i,
+  /neque porro quisquam/i,
   /just another wordpress site/i,
   /welcome to wordpress\. this is your first post/i,
   /this is an example page\./i,
@@ -97,6 +108,31 @@ const ANALYTICS: { name: string; test: RegExp }[] = [
   { name: "Adobe Analytics", test: /assets\.adobedtm\.com|s_code\.js/ },
   { name: "HubSpot", test: /js\.hs-scripts\.com|js\.hs-analytics\.net/ },
 ];
+
+/** Words in an address that aren't place names. */
+const NOT_PLACES = new Set(
+  "road street lane avenue way drive close place square court park estate industrial business centre center house mill unit units suite floor building buildings office offices trading the and of at our us find address registered head contact tel telephone phone email call opening hours monday tuesday wednesday thursday friday saturday sunday united kingdom england scotland wales northern ireland ltd limited llp plc company number vat copyright rights reserved privacy policy terms".split(" "),
+);
+
+/** The post town of each UK postcode area (LS → Leeds), Royal Mail's list. */
+const POST_TOWNS: Record<string, string> = { AB: "Aberdeen", AL: "St Albans", B: "Birmingham", BA: "Bath", BB: "Blackburn", BD: "Bradford", BH: "Bournemouth", BL: "Bolton", BN: "Brighton", BR: "Bromley", BS: "Bristol", BT: "Belfast", CA: "Carlisle", CB: "Cambridge", CF: "Cardiff", CH: "Chester", CM: "Chelmsford", CO: "Colchester", CR: "Croydon", CT: "Canterbury", CV: "Coventry", CW: "Crewe", DA: "Dartford", DD: "Dundee", DE: "Derby", DG: "Dumfries", DH: "Durham", DL: "Darlington", DN: "Doncaster", DT: "Dorchester", DY: "Dudley", E: "London", EC: "London", EH: "Edinburgh", EN: "Enfield", EX: "Exeter", FK: "Falkirk", FY: "Blackpool", G: "Glasgow", GL: "Gloucester", GU: "Guildford", HA: "Harrow", HD: "Huddersfield", HG: "Harrogate", HP: "Hemel Hempstead", HR: "Hereford", HS: "Stornoway", HU: "Hull", HX: "Halifax", IG: "Ilford", IP: "Ipswich", IV: "Inverness", KA: "Kilmarnock", KT: "Kingston upon Thames", KW: "Kirkwall", KY: "Kirkcaldy", L: "Liverpool", LA: "Lancaster", LD: "Llandrindod Wells", LE: "Leicester", LL: "Llandudno", LN: "Lincoln", LS: "Leeds", LU: "Luton", M: "Manchester", ME: "Rochester", MK: "Milton Keynes", ML: "Motherwell", N: "London", NE: "Newcastle", NG: "Nottingham", NN: "Northampton", NP: "Newport", NR: "Norwich", NW: "London", OL: "Oldham", OX: "Oxford", PA: "Paisley", PE: "Peterborough", PH: "Perth", PL: "Plymouth", PO: "Portsmouth", PR: "Preston", RG: "Reading", RH: "Redhill", RM: "Romford", S: "Sheffield", SA: "Swansea", SE: "London", SG: "Stevenage", SK: "Stockport", SL: "Slough", SM: "Sutton", SN: "Swindon", SO: "Southampton", SP: "Salisbury", SR: "Sunderland", SS: "Southend", ST: "Stoke-on-Trent", SW: "London", SY: "Shrewsbury", TA: "Taunton", TD: "Galashiels", TF: "Telford", TN: "Tonbridge", TQ: "Torquay", TR: "Truro", TS: "Middlesbrough", TW: "Twickenham", UB: "Southall", W: "London", WA: "Warrington", WC: "London", WD: "Watford", WF: "Wakefield", WN: "Wigan", WR: "Worcester", WS: "Walsall", WV: "Wolverhampton", YO: "York", ZE: "Lerwick" };
+
+/**
+ * Where each UK address on the page is: the post town of its postcode area first (reliable), then the
+ * place words written just before the postcode ("Chorlton", "Coppull"), which may name the locality.
+ */
+function addressPlaces(text: string): string[] {
+  const places = new Set<string>();
+  for (const m of text.matchAll(/\b([A-Z]{1,2})\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2}\b/g)) {
+    const town = POST_TOWNS[m[1]];
+    if (!town) continue;
+    places.add(town);
+    const before = text.slice(Math.max(0, (m.index ?? 0) - 60), m.index);
+    for (const w of before.matchAll(/\b[A-Z][a-z]{2,}\b/g)) if (!NOT_PLACES.has(w[0].toLowerCase())) places.add(w[0]);
+    if (places.size >= 8) break;
+  }
+  return [...places];
+}
 
 /** UK phone numbers: +44 or a leading 0, then 9–10 more digits, spaced or not. */
 function ukPhones(text: string): string[] {
@@ -177,7 +213,8 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
     src: img.getAttribute("src") ?? img.getAttribute("data-src") ?? "",
     alt: img.hasAttribute("alt") ? clean(img.getAttribute("alt") ?? "") : null,
     sized: (img.hasAttribute("width") && img.hasAttribute("height")) || (/(^|;)\s*width\s*:/i.test(img.getAttribute("style") ?? "") && /(^|;)\s*height\s*:/i.test(img.getAttribute("style") ?? "")),
-    lazy: (img.getAttribute("loading") ?? "").toLowerCase() === "lazy",
+    // Native lazy loading, or a script's (data-src, data-lazy-src, a "lazyload" class).
+    lazy: (img.getAttribute("loading") ?? "").toLowerCase() === "lazy" || img.hasAttribute("data-src") || img.hasAttribute("data-lazy-src") || /\blazy(load|loaded)?\b/i.test(img.getAttribute("class") ?? ""),
   }));
 
   const insecureResources: string[] = [];
@@ -216,6 +253,7 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
   const text = clean(body.text);
   const wordCount = text.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const placeholders = PLACEHOLDERS.filter((re) => re.test(text)).map((re) => re.exec(text)?.[0] ?? "");
+  const postcode = /\b([A-Z]{1,2}\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})\b/.exec(text)?.[1] ?? null;
   const years = [...text.matchAll(/(?:©|\(c\)|copyright)\s*(?:[^\d]{0,40}?)((?:19|20)\d{2})(?:\s*[-–—]\s*((?:19|20)\d{2}))?/gi)].flatMap((m) => [Number(m[1]), ...(m[2] ? [Number(m[2])] : [])]);
 
   const charsetTag = root.querySelector("meta[charset]")?.getAttribute("charset") ?? /charset=([\w-]+)/i.exec(meta(root, "http-equiv", "content-type")[0] ?? "")?.[1] ?? null;
@@ -250,7 +288,8 @@ export function readPage(html: string, pageUrl: string): ParsedPage {
     analytics: ANALYTICS.filter((a) => a.test.test(html)).map((a) => a.name),
     phones: ukPhones(text),
     telLinks: links.filter((l) => /^tel:/i.test(l.href)).length,
-    postcode: /\b([A-Z]{1,2}\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})\b/.exec(text)?.[1] ?? null,
+    postcode,
+    places: addressPlaces(text),
     copyrightYear: years.length > 0 ? Math.max(...years) : null,
     wordCount,
     textSample: text.slice(0, 400),

@@ -75,7 +75,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["robots-resources"],
         name: "Scripts and stylesheets Google needs",
-        judged: "When robots.txt lets Googlebot crawl the page, we test the page's own scripts and stylesheets against the same rules. Blocking any of them is a problem: Google renders pages like a browser and may see a broken page without them.",
+        judged: "When robots.txt lets Googlebot crawl the page, we test the page's own scripts and stylesheets against the same rules, leaving out platform paths that don't change what the page shows (Cloudflare's /cdn-cgi/, shop checkout and cart scripts, /wp-admin/). Blocking any of the rest is a problem: Google renders pages like a browser and may see a broken page without them.",
         source: { label: "Google: JavaScript SEO basics", href: `${GOOGLE}/crawling-indexing/javascript/javascript-seo-basics` },
       },
       {
@@ -206,6 +206,12 @@ export const METHOD_SECTIONS: MethodSection[] = [
         source: { label: "Google: title links", href: `${GOOGLE}/appearance/title-link` },
       },
       {
+        ids: ["local-title"],
+        name: "Says where you are",
+        judged: "On a homepage that shows a UK address: a recommendation, not scored, when neither the title nor the H1 names the place. The place comes from the postcode area's post town (LS is Leeds) and the words just before the postcode; a well-known UK city, or wording such as “in Chorley”, also counts. Not scored because some businesses serve the whole country.",
+        source: { label: "Google: how to improve your local ranking", href: "https://support.google.com/business/answer/7091" },
+      },
+      {
         ids: ["words"],
         name: "Text in the HTML",
         judged: "The number of words in the HTML as served. Under 100 is a recommendation and keeps the score below “Good”: there is almost nothing to understand the page from. From 100 up it is a note, because Google ranks no word count. Very little text also points to the JavaScript rendering check under Technical.",
@@ -213,7 +219,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["placeholder-text"],
         name: "Placeholder text",
-        judged: "A problem when the page's text still contains template copy: “Lorem ipsum”, “dolor sit amet”, WordPress's default tagline, first post or sample page, or “your company name here”.",
+        judged: "A problem when the page's text still contains template copy: “Lorem ipsum” or the rest of that classic filler (“Sed ut perspiciatis…”, “consectetur adipiscing elit”), WordPress's default tagline, first post or sample page, or “your company name here”.",
       },
       {
         ids: ["copyright-year"],
@@ -243,7 +249,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["ttfb"],
         name: "Server response time",
-        judged: "Time to first byte from our server, measured once: under 0.8 s passes, under 1.8 s is a recommendation, slower is a problem. A CDN cache hit passes whatever the distance.",
+        judged: "Time to first byte, measured once from the moment the connection is ready (DNS, TCP and TLS left out, since they measure the distance to our server rather than the site): under 0.8 s passes, under 1.8 s is a recommendation, slower is a problem. A CDN cache hit passes.",
         source: { label: "web.dev: time to first byte", href: "https://web.dev/articles/ttfb" },
       },
       { ids: ["compression", "html-size"], name: "Compression and HTML size", judged: "HTML over 1.4 KB sent uncompressed, or HTML over 1 MB, is a recommendation." },
@@ -333,17 +339,22 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["internal", "anchor-empty", "anchor-generic", "nofollow-internal", "insecure-internal"],
         name: "Link text and internal links",
-        judged: "No internal links, links with no text, generic text (“click here”, “read more”), nofollow on your own links, or internal links to http://: each a recommendation.",
+        judged: "No internal links, internal links with no text (in-page “#” toggles aside), generic text (“click here”, “read more”), nofollow on your own links, or internal links to http://: each a recommendation.",
       },
       {
         ids: ["internal-redirects", "links-noindex"],
         name: "Redirected and noindex links",
-        judged: "Internal links we checked that reach their page through a redirect are a recommendation. Linked pages we read that say noindex are a note: often deliberate (sign-in, thank-you pages).",
+        judged: "Internal links we checked that reach a page on the same site through a redirect are a recommendation (a hop to a platform's file CDN or another site isn't counted). Linked pages we read that say noindex are a note: often deliberate (sign-in, thank-you pages).",
       },
       {
         ids: ["tap-to-call"],
         name: "Tap-to-call phone number",
         judged: "A recommendation, not scored, when the page shows a UK phone number and has no tel: link.",
+      },
+      {
+        ids: ["contact-path"],
+        name: "A way to get in touch",
+        judged: "A recommendation, not scored, when the page has no phone number, no email link and no link to a contact or booking page.",
       },
     ],
   },
@@ -355,13 +366,13 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["alt", "dimensions", "lazy"],
         name: "Alt text, dimensions, lazy loading",
-        judged: "Images without an alt attribute, without width and height (layout shift), or more than six images with none lazy-loaded: each a recommendation.",
+        judged: "Images without an alt attribute, or more than six images with none lazy-loaded (natively or by a script), are recommendations. Images without width and height are a note: sites often size them in CSS, and the layout shift that matters is measured by Lighthouse and Core Web Vitals.",
         source: { label: "Google: image SEO best practices", href: `${GOOGLE}/appearance/google-images` },
       },
       {
         ids: ["alt-quality"],
         name: "Alt text that describes the image",
-        judged: "A recommendation for alt text that is only a generic word (image, photo, logo, icon), a number, the image's own file name (alt=\"slidebg1\" on slidebg1.jpg), a word followed by a number, or a camera name (IMG_2041.jpg, DSC0042).",
+        judged: "A recommendation for alt text that is only a generic word (image, photo, logo, icon), a number, the image's own file name when it carries a number (alt=\"slidebg1\" on slidebg1.jpg), a word followed by a number, or a camera name (IMG_2041.jpg, DSC0042).",
         source: { label: "Google: image SEO best practices", href: `${GOOGLE}/appearance/google-images` },
       },
       {

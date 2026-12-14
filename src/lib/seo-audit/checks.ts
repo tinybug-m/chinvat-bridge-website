@@ -59,7 +59,7 @@ export interface SiteSignals {
   /** The www./bare twin of the host. */
   twin: { host: string; status: number | null; finalUrl: string | null } | null;
   /** Results for a sample of the page's links. */
-  linkChecks: { url: string; status: number | null; internal: boolean; outcome?: LinkOutcome; redirected?: boolean }[];
+  linkChecks: { url: string; status: number | null; internal: boolean; outcome?: LinkOutcome; redirected?: boolean; finalUrl?: string | null }[];
   /** A few internal pages read in full, to compare titles and descriptions across the site. */
   pages?: SampledPage[];
   /** What a made-up address on the same site answers (null when bot protection answered). */
@@ -144,6 +144,10 @@ const fileStem = (src: string) => decodeURIComponent(src.split(/[?#]/)[0].split(
 /** Schema.org types that describe a place customers can visit or a business serving an area. */
 const LOCAL_TYPES = /^(LocalBusiness|.*Business|.*Store|.*Shop|Restaurant|Cafe.*|Hotel|.*Agency|.*Service|Dentist|Physician|.*Clinic|AutoDealer|AutoRepair|.*Contractor|Electrician|Plumber|Locksmith|.*Office|LegalService|Attorney|Notary|AccountingService|FinancialService|InsuranceAgency|RealEstateAgent|HealthAndBeautyBusiness|HomeAndConstructionBusiness|.*Center|.*Centre)$/;
 
+/** UK cities and large towns: a title naming any of them already says where the business is. */
+const UK_PLACES =
+  /\b(aberdeen|bath|bedford|belfast|birmingham|blackburn|blackpool|bolton|bournemouth|bradford|brighton|bristol|cambridge|canterbury|cardiff|carlisle|chelmsford|cheltenham|chester|chesterfield|colchester|coventry|crawley|croydon|derby|doncaster|dundee|durham|edinburgh|exeter|glasgow|gloucester|guildford|halifax|harrogate|huddersfield|hull|inverness|ipswich|kent|lancaster|leeds|leicester|lincoln|liverpool|london|luton|maidstone|manchester|middlesbrough|milton keynes|newcastle|newport|northampton|norwich|nottingham|oldham|oxford|perth|peterborough|plymouth|portsmouth|preston|reading|rochdale|rotherham|salford|salisbury|sheffield|slough|solihull|southampton|southend|st albans|stockport|stoke|sunderland|surrey|sussex|swansea|swindon|telford|wakefield|walsall|warrington|watford|wigan|winchester|wolverhampton|worcester|york|yorkshire|lancashire|essex|devon|cornwall|cheshire|midlands|hampshire|berkshire|merseyside)\b/i;
+
 const kb = (bytes: number) => (bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.round(bytes / 1000)} KB`);
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -193,12 +197,16 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       "blocked",
       "unverified",
       0,
-      blocked.kind === "rate-limited"
+      blocked.kind === "unavailable"
+        ? `The server said it was temporarily unavailable (HTTP 503), so we couldn't read the page`
+        : blocked.kind === "rate-limited"
         ? `${who} rate-limited our request (HTTP ${blocked.status}), so we couldn't read the page`
         : blocked.kind === "challenge"
           ? `${who} answered with a bot challenge instead of the page`
           : `${who} refused our request (HTTP ${blocked.status})`,
-      "We only saw a challenge or refusal page, so every check that needs the page's content was skipped and there is no score. This is not proof that search engines are blocked: protection services recognise verified crawlers such as Googlebot and Bingbot by their IP addresses and usually let them through. AI assistants' crawlers, link previews and SEO tools may not be treated the same way.",
+      blocked.kind === "unavailable"
+        ? "It asked us to come back later (Retry-After), so there is no score rather than one worked out from an error page. Try again in a minute. If it keeps happening, search engines meet it too and crawl the site less."
+        : "We only saw a challenge or refusal page, so every check that needs the page's content was skipped and there is no score. This is not proof that search engines are blocked: protection services recognise verified crawlers such as Googlebot and Bingbot by their IP addresses and usually let them through. AI assistants' crawlers, link previews and SEO tools may not be treated the same way.",
       "Open Google Search Console's URL Inspection and run “Test live URL” to see the page as Googlebot gets it. In your protection service's settings, check which bots are allowed, including the AI crawlers you want to reach you.",
       blocked.evidence,
     );
@@ -329,7 +337,9 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     if (google.allowed && !bing.allowed) {
       push("indexing", "robots-bing", "warn", 3, "robots.txt blocks Bing from this page", "Bingbot can't crawl the page, so Bing can't show it fully in its results.", "Check the rules in the Bingbot group.", [bing.rule ?? ""]);
     }
-    const ownResources = (page?.renderResources ?? []).filter((r) => new URL(r).host === url.host);
+    // Platform paths blocked by default that don't change what the page shows: Cloudflare's scripts, shop checkouts.
+    const notForRendering = /^\/(cdn-cgi|checkouts?|cart|wp-admin)\//i;
+    const ownResources = (page?.renderResources ?? []).filter((r) => new URL(r).host === url.host && !notForRendering.test(new URL(r).pathname));
     if (google.allowed && ownResources.length > 0) {
       const rules = robots;
       const blockedResources = ownResources.filter((r) => {
@@ -770,6 +780,27 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       }
     }
 
+    // Local relevance: a business showing its address should say where it works in the title or main heading.
+    if (url.pathname === "/" && page.places.length > 0 && title) {
+      const headline = `${title} ${h1Text ?? ""}`.toLowerCase();
+      // The post town or any place word from the address (its first part for "Stoke-on-Trent"), or any well-known UK place.
+      const named = (place: string) => headline.includes(place.toLowerCase()) || headline.includes(place.toLowerCase().split("-")[0]);
+      // "Boiler repairs in Chorley": a title or heading that says "in/near/across <Place>" names a location.
+      const saysWhere = /\b(in|near|across|around|serving|covering)\s+(the\s+)?[A-Z][a-z]{2,}/.test(`${title} ${h1Text ?? ""}`);
+      if (!page.places.some(named) && !UK_PLACES.test(headline) && !saysWhere) {
+        push(
+          "content",
+          "local-title",
+          "warn",
+          0,
+          "The title and main heading don't say where you are",
+          `The page shows an address in ${page.places[0]}, but neither the title nor the H1 mentions it. Local searches (“plumber in Chorlton”) are matched first on the title and headings; naming the town is usually the cheapest local SEO win. Skip this if you serve the whole country.`,
+          `Add the town you serve to the title and H1, for example “${(title.split(/\s+[|\-–—:·•]\s+/)[0] || title).slice(0, 40)} in ${page.places[0]}”.`,
+          [`Title: ${title}`, ...(h1Text ? [`H1: ${h1Text}`] : []), `Address: ${page.places[0]}`],
+        );
+      }
+    }
+
     const thisYear = new Date().getUTCFullYear();
     if (page.copyrightYear !== null && page.copyrightYear <= thisYear - 3 && page.copyrightYear >= 1995) {
       push(
@@ -856,11 +887,11 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   } else if (fetched.ttfbMs >= 800 && cacheHit) {
     push("technical", "ttfb", "pass", 6, `Served from a CDN cache (first byte in ${(fetched.ttfbMs / 1000).toFixed(1)} s from our server)`, "The page came straight from a cache, so the wait we measured is the distance between our server and the nearest cache, not your server's work. Visitors near a cache location get it much faster.");
   } else if (fetched.ttfbMs < 800) {
-    push("technical", "ttfb", "pass", 6, `The server answered in ${fetched.ttfbMs} ms`, "Time to first byte from our server; under 0.8 s is what web.dev calls good.");
+    push("technical", "ttfb", "pass", 6, `The server started answering in ${fetched.ttfbMs} ms`, "Measured from the moment the connection was ready, so the distance to our server doesn't count. Under 0.8 s is what web.dev calls good.");
   } else if (fetched.ttfbMs < 1800) {
-    push("technical", "ttfb", "warn", 6, `The server took ${(fetched.ttfbMs / 1000).toFixed(1)} s to answer`, "A slow first byte delays everything else on the page and can make crawling slower. (Measured once, from our server, so distance and a cold cache count.)", "Cache rendered pages or put them behind a CDN; check slow database queries or plugins.");
+    push("technical", "ttfb", "warn", 6, `The server took ${(fetched.ttfbMs / 1000).toFixed(1)} s to start answering`, "A slow first byte delays everything else on the page and can make crawling slower. Measured once, from the moment the connection was ready, so a cold cache can count.", "Cache rendered pages or put them behind a CDN; check slow database queries or plugins.");
   } else {
-    push("technical", "ttfb", "fail", 6, `The server took ${(fetched.ttfbMs / 1000).toFixed(1)} s to answer`, "Very slow responses hurt Largest Contentful Paint and can reduce how much Google crawls.", "Cache rendered pages or put them behind a CDN; check slow database queries or plugins.");
+    push("technical", "ttfb", "fail", 6, `The server took ${(fetched.ttfbMs / 1000).toFixed(1)} s to start answering`, "Very slow responses hurt Largest Contentful Paint and can reduce how much Google crawls.", "Cache rendered pages or put them behind a CDN; check slow database queries or plugins.");
   }
 
   const encoding = fetched.headers["content-encoding"];
@@ -919,9 +950,10 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     } else {
       push("links", "internal", "pass", 6, `${plural(internal.length, "internal link")}, ${plural(external.length, "external link")}`, "Crawlers can follow them to the rest of the site.");
     }
-    const empty = page.links.filter((l) => l.url && !l.text);
+    // Anchor text tells search engines about the page linked to, so internal links count; "#…" toggles aren't destinations.
+    const empty = page.links.filter((l) => l.url && l.internal && !l.text && !l.href.startsWith("#"));
     if (empty.length > 0) {
-      push("links", "anchor-empty", "warn", 4, `${plural(empty.length, "link")} with no text`, "Search engines and screen readers learn nothing about where an empty link goes (often an icon or image with no alt).", "Give icon links an aria-label or the image an alt that describes the destination.", take(empty.map((l) => l.href)));
+      push("links", "anchor-empty", "warn", 4, `${plural(empty.length, "internal link")} with no text`, "Search engines and screen readers learn nothing about where an empty link goes (often an icon or image with no alt).", "Give icon links an aria-label or the image an alt that describes the destination.", take(empty.map((l) => l.href)));
     }
     const generic = page.links.filter((l) => /^(click here|here|read more|more|learn more|this|link|continue|go)$/i.test(l.text));
     if (generic.length > 0) {
@@ -963,7 +995,9 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
         );
       }
       const internalOk = site.linkChecks.filter((c) => c.internal && outcome(c) === "ok");
-      const redirectedInternal = internalOk.filter((c) => c.redirected);
+      // A redirect off the site (a platform's file CDN, a booking system) isn't something to relink.
+      const sameSiteHost = (u: string) => new URL(u).hostname.replace(/^www\./, "") === url.hostname.replace(/^www\./, "");
+      const redirectedInternal = internalOk.filter((c) => c.redirected && (!c.finalUrl || sameSiteHost(c.finalUrl)));
       if (redirectedInternal.length > 0) {
         push("links", "internal-redirects", "warn", 3, `${plural(redirectedInternal.length, "internal link")} of the ${internalOk.length} we checked go through a redirect`, "Each costs visitors and crawlers an extra round trip. Usually old addresses or a missing trailing slash.", "Link straight to the final address.", take(redirectedInternal.map((c) => c.url)));
       } else if (internalOk.length > 0) {
@@ -976,6 +1010,13 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     }
   }
 
+  if (page && !blocked) {
+    const contactable =
+      page.phones.length > 0 || page.telLinks > 0 || page.links.some((l) => /^mailto:/i.test(l.href) || /contact|get in touch|enquir|book (an? |your )?(appointment|table|now|online)/i.test(`${l.text} ${l.href}`));
+    if (!contactable) {
+      push("links", "contact-path", "warn", 0, "No obvious way to get in touch from this page", "We found no phone number, email link or contact page link. Visitors who find you in search need one step to reach you, or the visit is wasted.", "Show a phone number and a link to your contact page in the header or footer of every page.");
+    }
+  }
   if (page && !blocked && page.phones.length > 0 && page.telLinks === 0) {
     push("links", "tap-to-call", "warn", 0, "The phone number can't be tapped to call", "Most local searches happen on phones. A number shown as plain text (or inside an image) has to be copied by hand, and some visitors won't bother.", `Wrap it in a link: <a href="tel:${page.phones[0].replace(/[^\d+]/g, "")}">${page.phones[0]}</a>.`, page.phones);
   }
@@ -989,7 +1030,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     } else {
       push("images", "alt", "pass", 8, `All ${plural(page.images.length, "image")} have alt attributes`, "Search engines and screen readers can tell what they show.");
     }
-    const poorAlt = page.images.filter((i) => i.alt && (POOR_ALT.test(i.alt.trim()) || (i.src && i.alt.trim().toLowerCase() === fileStem(i.src)) || /^[a-z]+[-_]?\d+$/i.test(i.alt.trim())));
+    const poorAlt = page.images.filter((i) => i.alt && (POOR_ALT.test(i.alt.trim()) || (i.src && /\d/.test(i.alt) && i.alt.trim().toLowerCase() === fileStem(i.src)) || /^[a-z]+[-_]?\d+$/i.test(i.alt.trim())));
     if (poorAlt.length > 0) {
       push("images", "alt-quality", "warn", 4, `${plural(poorAlt.length, "image")} with alt text that describes nothing`, "Alt text like “image”, “logo” or a file name gives search engines and screen readers nothing to go on.", "Describe what each image shows in a short phrase; for a logo, use the organisation's name.", take(poorAlt.map((i) => `alt="${i.alt}" on ${i.src || "(no src)"}`)));
     }
@@ -1008,9 +1049,10 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     }
     const unsized = page.images.filter((i) => !i.sized);
     if (unsized.length > 0) {
-      push("images", "dimensions", "warn", 4, `${plural(unsized.length, "image")} without width and height`, "Without dimensions the browser can't reserve space, so the layout jumps as images load (Cumulative Layout Shift).", "Set width and height attributes (CSS can still make them responsive).", take(unsized.map((i) => i.src || "(no src)")));
+      // A note: modern sites often size images in CSS, and the layout shift that matters is measured by Lighthouse and Core Web Vitals.
+      push("images", "dimensions", "info", 0, `${plural(unsized.length, "image")} without width and height`, "Without dimensions the browser can't reserve space, so the layout jumps as images load (Cumulative Layout Shift).", "Set width and height attributes (CSS can still make them responsive).", take(unsized.map((i) => i.src || "(no src)")));
     } else {
-      push("images", "dimensions", "pass", 4, "Every image has width and height", "The browser reserves their space before they load.");
+      push("images", "dimensions", "pass", 0, "Every image has width and height", "The browser reserves their space before they load.");
     }
     if (page.images.length > 6 && !page.images.some((i) => i.lazy)) {
       push("images", "lazy", "warn", 2, "No images are lazy-loaded", "Images far down the page download before the visitor scrolls to them, slowing the first view.", "Add loading=\"lazy\" to images below the fold (never to the main image at the top).");

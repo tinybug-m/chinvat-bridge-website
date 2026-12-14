@@ -8,7 +8,7 @@ export function reportSummary(report: AuditReport, link: string): string {
   const lines = [
     `SEO audit: ${report.finalUrl}`,
     report.score === null
-      ? `No score: ${report.blocked?.provider ? `${report.blocked.provider}'s bot protection` : "the server"} answered instead of the page (HTTP ${report.blocked?.status ?? "?"}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`
+      ? `No score: ${report.blocked?.kind === "unavailable" ? "the server was temporarily unavailable" : `${report.blocked?.provider ? `${report.blocked.provider}'s bot protection` : "the server"} answered instead of the page`} (HTTP ${report.blocked?.status ?? "?"}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`
       : `Score: ${report.score}/100 (${scoreLabel(report.score)}), ${new Date(report.auditedAt).toLocaleDateString("en-GB", { dateStyle: "medium" })}`,
     ...(report.score !== null && report.capped ? [`Capped at ${report.capped.limit}: ${report.capped.reason}`] : []),
     "",

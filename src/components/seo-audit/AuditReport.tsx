@@ -289,6 +289,9 @@ function nextStep(report: AuditReport, issues: Finding[]): { title: string; body
   const seo = { href: "/services/seo", label: "See our SEO service" };
   const software = { href: "/services/custom-software", label: "See our software and web work" };
   const has = (id: string, ...severities: Severity[]) => report.findings.some((f) => f.id === id && severities.includes(f.severity));
+  if (report.blocked?.kind === "unavailable") {
+    return { title: "Is your site often unavailable?", body: "If visitors and search engines meet this too, it costs both. We find out why the server is struggling and fix the hosting or the code.", secondary: software };
+  }
   if (report.blocked) {
     return {
       title: "Is your bot protection turning away more than bots?",
@@ -394,6 +397,11 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
             <p className="mt-3 text-small text-ink-soft">
               <span className="text-signal-error">{counts.fail} {counts.fail === 1 ? "problem" : "problems"}</span> · <span className="text-saffron-800">{counts.warn} to improve</span> · {counts.pass} passed
             </p>
+            {blocked ? null : (
+              <p className="mt-2 max-w-measure text-small text-pretty text-ink-muted">
+                Technical and on-page health of this page. Rankings also depend on your content, the sites linking to you and your competition, which no single-page audit can see.
+              </p>
+            )}
           </div>
         </div>
         {blocked ? null : (
@@ -421,7 +429,9 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
           <>
             <SectionTitle id="audit-priorities">We couldn’t read this page</SectionTitle>
             <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
-              {blocked.provider ? `${blocked.provider}’s bot protection` : "The server"} answered instead of the page. Google is usually let through; check with “Test live URL” in Search Console.
+              {blocked.kind === "unavailable"
+                ? "The server said it was temporarily unavailable and asked us to come back later. Try again in a minute; if it keeps happening, search engines meet it too."
+                : `${blocked.provider ? `${blocked.provider}’s bot protection` : "The server"} answered instead of the page. Google is usually let through; check with “Test live URL” in Search Console.`}
             </p>
           </>
         ) : issues.length > 0 ? (

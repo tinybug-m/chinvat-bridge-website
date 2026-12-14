@@ -47,6 +47,9 @@ export const MANY_PROBLEMS_CAP = 59;
 export const PROBLEMS_FOR_NOT_GOOD = 3;
 export const PROBLEMS_FOR_MANY = 5;
 export const RECOMMENDATIONS_FOR_NOT_GOOD = 10;
+/** Highest score below "Excellent" (see scoreLabel): any confirmed problem, or this many recommendations, holds a page here. */
+export const NOT_EXCELLENT_CAP = 89;
+export const RECOMMENDATIONS_FOR_NOT_EXCELLENT = 6;
 /** Entry requirements: failing them costs, passing them earns nothing. */
 const BASELINE_IDS = new Set(["status", "noindex", "robots", "content-type", "https"]);
 /** Findings whose failure means the site is slow for visitors (see SLOW_CAP). */
@@ -105,6 +108,10 @@ export function scoreCap(findings: Finding[]): { limit: number; reason: string }
   if (findings.some((f) => f.id === "words" && f.severity === "warn" && f.weight > 0))
     caps.push({ limit: NOT_GOOD_CAP, reason: "The page has almost no text, so search engines have little to understand it by: it can't rate “Good” until it says what you offer." });
   if (recommendations >= RECOMMENDATIONS_FOR_NOT_GOOD) caps.push({ limit: NOT_GOOD_CAP, reason: `${recommendations} things to improve: a page can't rate “Good” with that many basics missing.` });
+  // "Excellent" means nothing confirmed wrong and only a handful of things to improve; an average alone forgives too much.
+  if (problems >= 1)
+    caps.push({ limit: NOT_EXCELLENT_CAP, reason: problems === 1 ? "A confirmed problem: a page can't rate “Excellent” until it is fixed." : `${problems} confirmed problems: a page can't rate “Excellent” until they are fixed.` });
+  if (recommendations >= RECOMMENDATIONS_FOR_NOT_EXCELLENT) caps.push({ limit: NOT_EXCELLENT_CAP, reason: `${recommendations} things to improve: a page can't rate “Excellent” with that many.` });
   return caps.sort((a, b) => a.limit - b.limit)[0] ?? null;
 }
 

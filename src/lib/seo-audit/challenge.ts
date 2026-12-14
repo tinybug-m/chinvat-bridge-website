@@ -65,6 +65,8 @@ export function detectBlock(status: number, headers: Record<string, string>, bod
     }
   }
   if (status === 429) return { kind: "rate-limited", provider: providerFromServer(headers), status, evidence: [`HTTP 429${headers["retry-after"] ? `, Retry-After: ${headers["retry-after"]}` : ""}`] };
+  // A 503 that names a time to come back is the server saying "busy, try again", not a broken page.
+  if (status === 503 && headers["retry-after"]) return { kind: "unavailable", provider: providerFromServer(headers), status, evidence: [`HTTP 503, Retry-After: ${headers["retry-after"]}`] };
   if (status === 403) return { kind: "refused", provider: providerFromServer(headers), status, evidence: [`HTTP 403${headers.server ? `, Server: ${headers.server}` : ""}`] };
   return null;
 }

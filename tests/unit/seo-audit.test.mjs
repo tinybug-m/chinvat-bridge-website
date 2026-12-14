@@ -226,8 +226,7 @@ test("deeper checks: placeholder titles and text, poor alt text, blocked scripts
   assert.equal(f.url.weight, 0, "URL style is a note, not a score");
 
   const ok = byId(auditFindings(fetched(), readPage(HTML, "https://example.com/page"), site()));
-  for (const id of ["placeholder-text", "title-stuffing", "url"]) assert.equal(ok[id], undefined, id);
-  assert.deepEqual(ok["alt-quality"].evidence, ['alt="A" on a.jpg'], "only the fixture's alt that repeats its file name");
+  for (const id of ["placeholder-text", "title-stuffing", "url", "alt-quality"]) assert.equal(ok[id], undefined, id);
   assert.equal(ok["robots-resources"], undefined, "no own scripts, nothing to judge");
   const stuffed = byId(auditFindings(fetched(), readPage(HTML.replace(/<title>[^<]*<\/title>/, "<title>Plumber London | Best Plumber | Cheap Plumber</title>"), "https://example.com/page"), site()));
   assert.equal(stuffed["title-stuffing"].severity, "warn");
@@ -313,6 +312,11 @@ test("scoring: the bare minimum earns nothing, and caps keep the label honest", 
   assert.equal(scoreCap(notMobile).limit, MOBILE_CAP);
   assert.ok(overallScore(categoryScores(notMobile), notMobile) <= MOBILE_CAP, "a fast page that isn't set up for phones isn't good");
 
+  const oneProblem = [...fast, finding("broken", "links", "fail", 7)];
+  assert.equal(scoreCap(oneProblem).limit, 89, "one confirmed problem: not “Excellent”");
+  const sixToImprove = [...fast, ...Array.from({ length: 6 }, (_, i) => finding(`s${i}`, "content", "warn"))];
+  assert.equal(scoreCap(sixToImprove).limit, 89, "six things to improve: not “Excellent”");
+  assert.equal(scoreCap([...fast, ...Array.from({ length: 5 }, (_, i) => finding(`f${i}`, "content", "warn"))]), null, "a handful of recommendations can still be “Excellent”");
   const three = [...fast, ...["a", "b", "c"].map((id) => finding(id, "links", "fail"))];
   assert.equal(scoreCap(three).limit, NOT_GOOD_CAP);
   const five = [...fast, ...["a", "b", "c", "d", "e"].map((id) => finding(id, "links", "fail"))];
@@ -322,4 +326,59 @@ test("scoring: the bare minimum earns nothing, and caps keep the label honest", 
   const unscored = [...fast, ...Array.from({ length: 12 }, (_, i) => finding(`n${i}`, "social", "warn"))];
   assert.equal(scoreCap(unscored), null, "unscored categories never trigger a cap");
   assert.equal(averageScore(categoryScores(fast)), 100);
+});
+
+test("placeholder text includes the rest of the classic filler, not just “Lorem ipsum”", () => {
+  const page = readPage(HTML.replace("<p>", "<p>Sed ut perspiciatis unde om nis natus error sit volup atem accusant dolorem que laudantium. "), "https://example.com/page");
+  assert.deepEqual(page.placeholders, ["Sed ut perspiciatis"]);
+  assert.deepEqual(readPage(HTML.replace("<p>", "<p>We fix doloremque-free boilers. "), "https://example.com/page").placeholders, [], "a word containing “lorem” is not filler");
+});
+
+test("calibration false alarms (37 UK small-business sites, 14 Dec 2026) stay fixed", () => {
+  const html = HTML.replace(
+    "<p>",
+    `<img src="/media/Chief%20rentals%20van%20outside%20Bullring.png" alt="Chief rentals van outside Bullring">
+     <img src="/img/treatments/orthodontics.jpg" alt="Orthodontics">
+     <a href="#elementor-action%3Aaction%3Dpopup"><i class="icon"></i></a><a href="#"></a>
+     <a href="https://www.facebook.com/example"><i class="fa fa-facebook"></i></a>
+     <script src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script>
+     <script src="/checkouts/internal/preloads.js"></script>
+     <img src="/a/1.jpg" data-src="/a/1.jpg" class="lazyload" alt="One">
+     <p>`,
+  );
+  const page = readPage(html, "https://example.com/page");
+  const f = byId(
+    auditFindings(
+      fetched(),
+      page,
+      site({
+        robots: { url: "x", status: 200, text: "User-agent: *\nDisallow: /cdn-cgi/\nDisallow: /checkouts/" },
+        linkChecks: [{ url: "https://example.com/s/menu", status: 200, internal: true, outcome: "ok", redirected: true, finalUrl: "https://static1.squarespace.com/menu.pdf" }],
+      }),
+    ),
+  );
+  assert.equal(f["alt-quality"], undefined, "descriptive alt text that matches a descriptive file name is fine");
+  assert.deepEqual(f["anchor-empty"].evidence, ["/icon"], "only real internal destinations: not # toggles, not social icons");
+  assert.equal(f["robots-resources"], undefined, "Cloudflare and checkout scripts don't change what the page shows");
+  assert.equal(f["internal-redirects"].severity, "pass", "a hop to a platform's file CDN isn't an internal redirect to fix");
+  assert.ok(page.images.some((i) => i.lazy), "script lazy loading (data-src, .lazyload) counts");
+  assert.equal(f.dimensions.weight, 0, "missing width/height is a note; Lighthouse measures the real layout shift");
+});
+
+test("local relevance and a way to get in touch: unscored advice that names the town from the postcode", () => {
+  const local = (title, h1, address) =>
+    byId(auditFindings(fetched({ finalUrl: "https://example.com/" }), readPage(HTML.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`).replace("<h1>Widgets</h1>", `<h1>${h1}</h1>`).replace("<p>", `<p>${address} `), "https://example.com/"), site()));
+  const brandOnly = local("Pro Claim", "Loss Recovery", "Unit 2, Longton, Stoke-on-Trent ST3 1AB");
+  assert.equal(brandOnly["local-title"].severity, "warn");
+  assert.equal(brandOnly["local-title"].weight, 0, "advice, never a score: some businesses serve the whole country");
+  assert.match(brandOnly["local-title"].detail, /Stoke-on-Trent/, "the post town comes from the postcode area");
+  assert.equal(local("Boiler repairs in Chorley | IPAH", "Local experts", "Spendmore Lane, Coppull PR7 5BX")["local-title"], undefined, "“in <Place>” names a location");
+  assert.equal(local("Car Hire Birmingham | Chief", "Car hire", "Western Road, Torquay TQ1 1AA")["local-title"], undefined, "a well-known UK city in the title counts");
+  assert.equal(local("Arnold Electrical, your local electrician in Nottingham", "Arnold Electrical", "Church Street, Basford NG6 0GA")["local-title"], undefined);
+  assert.equal(local("Stoke plumbing | Acme", "Plumbers", "Longton ST3 1AB")["local-title"], undefined, "the first part of Stoke-on-Trent counts");
+
+  const silent = byId(auditFindings(fetched(), readPage("<!doctype html><html lang=en><head><title>Acme widgets for sale</title></head><body><h1>Acme</h1><p>We sell widgets.</p></body></html>", "https://example.com/page"), site()));
+  assert.equal(silent["contact-path"].severity, "warn");
+  assert.equal(silent["contact-path"].weight, 0);
+  assert.equal(byId(auditFindings(fetched(), readPage(HTML.replace("<p>", '<p><a href="/contact-us">Get in touch</a> '), "https://example.com/page"), site()))["contact-path"], undefined);
 });

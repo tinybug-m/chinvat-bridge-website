@@ -18,7 +18,14 @@ import type { RedirectHop } from "./types";
  * a hard deadline.
  */
 
-export const USER_AGENT = `Mozilla/5.0 (compatible; ChinvatBridgeSEOAudit/1.0; +${SITE_URL}/tools/seo-audit)`;
+/*
+ * An honest crawler name, without the "Mozilla/5.0 (compatible; …)" prefix. Common hosting bot protection
+ * (SiteGround's among it) hangs up on or refuses clients that look like a browser but don't behave like
+ * one, while letting self-identified crawlers through: with the prefix, 7 of 37 small-business sites
+ * tested on 14 Dec 2026 could not be audited; without it, all but one could, and no site that worked
+ * before stopped working.
+ */
+export const USER_AGENT = `ChinvatBridgeSEOAudit/1.0 (+${SITE_URL}/tools/seo-audit)`;
 
 export class FetchFailure extends Error {
   constructor(
@@ -59,7 +66,11 @@ export interface FetchResponse {
   truncated: boolean;
   /** Bytes on the wire (before decompression). */
   transferBytes: number;
-  /** Time to the response headers. */
+  /**
+   * Time from the connection being ready (DNS, TCP and TLS done) to the response headers: the server's
+   * own wait plus one round trip. Connection setup is left out because it measures the distance between
+   * our server and the site, which visitors near the site don't pay.
+   */
   ttfbMs: number;
   /** For https: when the server's certificate expires (ISO), as presented on this connection. */
   certificateExpires?: string;
@@ -85,6 +96,7 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
   const checked = checkUrl(new URL(url));
   if (!checked.ok) return Promise.reject(new FetchFailure("blocked", checked.reason));
   const started = performance.now();
+  let connected: number | null = null;
   const transport = url.protocol === "https:" ? https : http;
 
   return new Promise((resolve, reject) => {
@@ -110,7 +122,7 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
         agent: false,
       },
       (response) => {
-        const ttfbMs = performance.now() - started;
+        const ttfbMs = performance.now() - (connected ?? started);
         let certificateExpires: string | undefined;
         const socket = response.socket as TLSSocket;
         if (typeof socket?.getPeerCertificate === "function") {
@@ -172,12 +184,7 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
       if (error.code === "ENOTFOUND" || error.code === "ENODATA") {
         return fail(new FetchFailure("dns", `The domain ${url.hostname} could not be found.`));
       }
-      if (/CERT|SSL|TLS/i.test(error.code ?? "") || /certificate|ssl|tls/i.test(error.message)) {
-        return fail(new FetchFailure("tls", `The site’s HTTPS certificate was rejected: ${error.message}.`));
-      }
-      // A reset once connected is a server or firewall hanging up on us, not a site that's down. Hosts'
-      // bot protection (SiteGround, Wordfence, firewall rules) does this to unknown automated visitors
-      // while letting verified search crawlers through.
+      // A reset during the TLS handshake ("socket disconnected before secure TLS connection") is a hang-up, not a certificate fault.
       if (error.code === "ECONNRESET" || error.code === "EPIPE") {
         return fail(
           new FetchFailure(
@@ -186,7 +193,13 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
           ),
         );
       }
+      if (/CERT|SSL|TLS/i.test(error.code ?? "") || /certificate|ssl|tls/i.test(error.message)) {
+        return fail(new FetchFailure("tls", `The site’s HTTPS certificate was rejected: ${error.message}.`));
+      }
       fail(new FetchFailure("network", `The site could not be reached (${error.code ?? error.message}).`));
+    });
+    request.on("socket", (socket) => {
+      socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () => (connected = performance.now()));
     });
     request.end();
   });

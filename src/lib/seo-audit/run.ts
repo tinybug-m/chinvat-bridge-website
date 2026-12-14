@@ -41,25 +41,35 @@ async function settle<T>(promise: Promise<T>): Promise<T | null> {
   }
 }
 
-async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
+/**
+ * Runs `work` over the items, `size` at a time. With `until` (a performance.now() deadline), no new item
+ * starts after it, so a site that is slow on every request can't hold the audit up: the items done by
+ * then are returned, in order, and the rest are left out.
+ */
+async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R>, until?: number): Promise<R[]> {
+  const results: (R | undefined)[] = new Array(items.length);
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(size, items.length) }, async () => {
-      while (next < items.length) {
+      while (next < items.length && (until === undefined || performance.now() < until)) {
         const index = next++;
         results[index] = await work(items[index]);
       }
     }),
   );
-  return results;
+  return results.filter((r): r is R => r !== undefined);
 }
+
+/** How long the optional site-wide sampling may keep starting requests (requests already running finish). */
+const SAMPLING_BUDGET_MS = 20_000;
 
 interface LinkResult {
   status: number | null;
   outcome: LinkOutcome;
   /** Reached through at least one redirect. */
   redirected: boolean;
+  /** Where the redirects ended. */
+  finalUrl: string | null;
   contentType: string | null;
   /** Content-Length, when the server sent one. */
   bytes?: number;
@@ -67,11 +77,12 @@ interface LinkResult {
 
 async function checkLink(url: string): Promise<LinkResult> {
   const target = checkUrl(new URL(url));
-  if (!target.ok) return { status: null, outcome: "unknown", redirected: false, contentType: null };
+  if (!target.ok) return { status: null, outcome: "unknown", redirected: false, finalUrl: null, contentType: null };
   const judge = ({ response, hops }: Awaited<ReturnType<typeof fetchFollowing>>): LinkResult => ({
     status: response.status,
     outcome: classifyLink(response.status, null, detectBlock(response.status, response.headers, "")?.kind === "challenge"),
     redirected: hops.length > 0,
+    finalUrl: response.url,
     contentType: response.headers["content-type"] ?? null,
     ...(Number(response.headers["content-length"]) > 0 ? { bytes: Number(response.headers["content-length"]) } : {}),
   });
@@ -81,7 +92,7 @@ async function checkLink(url: string): Promise<LinkResult> {
     if (![400, 403, 404, 405, 501].includes(head.response.status)) return judge(head);
     return judge(await fetchFollowing(target.url, { ...SMALL, timeoutMs: LINK_SAMPLE.timeoutMs, maxHops: 5 }));
   } catch (error) {
-    return { status: null, outcome: classifyLink(null, error instanceof FetchFailure ? error.code : null), redirected: false, contentType: null };
+    return { status: null, outcome: classifyLink(null, error instanceof FetchFailure ? error.code : null), redirected: false, finalUrl: null, contentType: null };
   }
 }
 
@@ -91,7 +102,7 @@ async function checkLink(url: string): Promise<LinkResult> {
  */
 async function samplePage(url: string): Promise<LinkResult & { page: SampledPage | null }> {
   const target = checkUrl(new URL(url));
-  if (!target.ok) return { status: null, outcome: "unknown", redirected: false, contentType: null, page: null };
+  if (!target.ok) return { status: null, outcome: "unknown", redirected: false, finalUrl: null, contentType: null, page: null };
   try {
     const { response, hops } = await fetchFollowing(target.url, { maxBytes: PAGE_SAMPLE.maxBytes, timeoutMs: LINK_SAMPLE.timeoutMs, maxHops: 5 });
     const html = isHtml(response) ? decodeBody(response) : null;
@@ -100,6 +111,7 @@ async function samplePage(url: string): Promise<LinkResult & { page: SampledPage
       status: response.status,
       outcome: classifyLink(response.status, null, block?.kind === "challenge"),
       redirected: hops.length > 0,
+      finalUrl: response.url,
       contentType: response.headers["content-type"] ?? null,
     };
     if (block || html === null || response.status >= 300) return { ...result, page: null };
@@ -117,7 +129,7 @@ async function samplePage(url: string): Promise<LinkResult & { page: SampledPage
       },
     };
   } catch (error) {
-    return { status: null, outcome: classifyLink(null, error instanceof FetchFailure ? error.code : null), redirected: false, contentType: null, page: null };
+    return { status: null, outcome: classifyLink(null, error instanceof FetchFailure ? error.code : null), redirected: false, finalUrl: null, contentType: null, page: null };
   }
 }
 
@@ -342,18 +354,19 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
   const twinPromise = twin ? settle(fetchFollowing(new URL(`${finalUrl.protocol}//${twin}/`), { ...SMALL, maxHops: 4 })) : Promise.resolve(null);
   const sample = page ? linkSample(page, finalUrl.href) : [];
   const toRead = new Set(sample.filter((l) => l.internal).slice(0, PAGE_SAMPLE.count).map((l) => l.url));
-  const linksPromise = pool(sample, LINK_SAMPLE.concurrency, async (link) => ({ ...link, ...(toRead.has(link.url) ? await samplePage(link.url) : { ...(await checkLink(link.url)), page: null }) }));
+  const samplingUntil = performance.now() + SAMPLING_BUDGET_MS;
+  const linksPromise = pool(sample, LINK_SAMPLE.concurrency, async (link) => ({ ...link, ...(toRead.has(link.url) ? await samplePage(link.url) : { ...(await checkLink(link.url)), page: null }) }), samplingUntil);
   const missingPromise = page ? probeMissing(origin) : Promise.resolve(null);
   const canonicalPromise = page ? readCanonical(page, response.headers.link, finalUrl) : Promise.resolve(null);
   const ogImagePromise = page ? readOgImage(page, finalUrl) : Promise.resolve(null);
   const imagesPromise = pool(page ? imageSample(page, finalUrl) : [], LINK_SAMPLE.concurrency, async (url) => {
     const { status, outcome, contentType, bytes } = await checkLink(url);
     return { url, status, outcome, contentType, bytes: bytes ?? null };
-  });
+  }, samplingUntil);
   const variantsPromise = pool(page ? urlVariants(page, finalUrl) : [], 3, async (url) => {
     const sampled = await samplePage(url);
     return { url, status: sampled.status, outcome: sampled.outcome, redirected: sampled.redirected, finalUrl: sampled.page?.url ?? null, canonical: sampled.page?.canonical ?? null };
-  });
+  }, samplingUntil);
 
   const robotsFetched = await robotsPromise;
   const robotsBlocked = robotsFetched ? detectBlock(robotsFetched.response.status, robotsFetched.response.headers, decodeBody(robotsFetched.response)) !== null : false;
@@ -376,7 +389,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     return pool(urls, LINK_SAMPLE.concurrency, async (url) => {
       const { status, outcome, redirected } = await checkLink(url);
       return { url, status, outcome, redirected };
-    });
+    }, samplingUntil);
   });
 
   const [httpResponse, twinFetched, linkResults, { sitemap }, sitemapSample, missingPage, canonicalTarget, ogImage, images, variants] = await Promise.all([
@@ -391,7 +404,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     imagesPromise,
     variantsPromise,
   ]);
-  const linkChecks = linkResults.map((r) => ({ url: r.url, internal: r.internal, status: r.status, outcome: r.outcome, redirected: r.redirected }));
+  const linkChecks = linkResults.map((r) => ({ url: r.url, internal: r.internal, status: r.status, outcome: r.outcome, redirected: r.redirected, finalUrl: r.finalUrl }));
   const pages = linkResults.flatMap((r) => (r.page ? [r.page] : []));
 
   onStage("analyse");
