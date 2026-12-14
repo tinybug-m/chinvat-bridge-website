@@ -164,7 +164,7 @@ function Performance({ state }: { state: PerformanceState }) {
   if (state.status === "running") {
     return (
       <p role="status" className="mt-6 text-body text-ink-soft">
-        Google is loading the page on a simulated phone. This usually takes 15–30 seconds; the rest of the report is ready below.
+        Google is loading the page on a simulated phone. This usually takes 20–60 seconds, longer for slow sites; the rest of the report is ready below.
       </p>
     );
   }

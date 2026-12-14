@@ -9,7 +9,8 @@ import type { Metric, PerformanceReport } from "./types";
  */
 
 const ENDPOINT = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
-const TIMEOUT_MS = 45_000;
+// Slow, heavy sites routinely take Lighthouse 45–90 seconds; the route allows 120 (Fluid compute).
+const TIMEOUT_MS = 100_000;
 
 type Rating = Metric["rating"];
 const RATING: Record<string, Rating> = { FAST: "good", AVERAGE: "average", SLOW: "poor" };

@@ -26,7 +26,7 @@ import { normaliseTarget } from "@/lib/seo-audit/url";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const VISITOR_WINDOWS = [
   { name: "10m", limit: 8, windowSeconds: 10 * 60 },
