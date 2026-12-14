@@ -172,6 +172,16 @@ export default async function InsightArticlePage({ params }: PageProps) {
                   <dd className="mt-1 text-ink">{post.meta.readingMinutes} min read</dd>
                 </div>
               </dl>
+              {post.meta.category === "SEO & Discovery" ? (
+                <div className="mt-6 rounded-[2px] border border-line bg-paper-raised p-4 lg:mt-8">
+                  <p className="text-small font-medium text-ink">Check your own site</p>
+                  <p className="mt-1 text-small text-ink-soft">Our free SEO audit checks a page and shows what&rsquo;s holding it back.</p>
+                  <TextLink href="/tools/seo-audit" className="mt-3 inline-flex min-h-11 items-center gap-2 text-small font-medium">
+                    Run a free audit
+                    <ArrowIcon className="group-hover/link:translate-x-0.5" />
+                  </TextLink>
+                </div>
+              ) : null}
               <TextLink
                 href="/insights"
                 className="mt-6 inline-flex min-h-11 items-center gap-2 text-small lg:mt-8"

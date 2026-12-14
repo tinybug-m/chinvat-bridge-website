@@ -5,6 +5,7 @@ import { JsonLdScripts, breadcrumbJsonLd } from "@/components/services/structure
 import { Container } from "@/components/system/Container";
 import { PageHeader } from "@/components/system/PageHeader";
 import { SiteShell } from "@/components/templates/SiteShell";
+import { getPublishedPosts } from "@/lib/blog";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { getSiteChrome } from "@/lib/content/read";
 import { pageMetadata } from "@/lib/metadata";
@@ -101,8 +102,13 @@ const FAQ = [
   },
 ];
 
-export default function SeoAuditPage() {
+// Articles come from the editorial backend; refresh hourly like /insights.
+export const revalidate = 3600;
+
+export default async function SeoAuditPage() {
   const url = `${SITE_URL}${PATH}`;
+  // Further reading: the SEO articles, so readers of the tool find them (and search engines follow the links).
+  const reading = (await getPublishedPosts().catch(() => [])).filter((post) => post.meta.category === "SEO & Discovery").slice(0, 8);
   return (
     <SiteShell>
       <PageHeader kicker="Free tool" title="Free SEO audit" lede="What’s stopping your site ranking, in about a minute. No sign-up." compact />
@@ -138,6 +144,20 @@ export default function SeoAuditPage() {
               Full methodology
             </a>
           </p>
+          {reading.length > 0 ? (
+            <div className="mt-12 max-w-measure">
+              <h2 className="font-display text-subheading font-medium text-ink">Further reading</h2>
+              <ul className="mt-4 space-y-2">
+                {reading.map((post) => (
+                  <li key={post.meta.slug}>
+                    <a href={`/insights/${post.meta.slug}`} className="text-body text-ink-soft underline decoration-line-strong underline-offset-2 hover:text-cobalt-700">
+                      {post.meta.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </Container>
       </section>
 
