@@ -13,16 +13,19 @@ function supabaseOrigin(): string | null {
 
 // Pages are static/ISR, so no per-request nonce (it would force every page dynamic). Next's RSC payload
 // and the app's own scripts are inline, hence 'unsafe-inline'; dev (React refresh) also needs eval.
-// The browser loads no third-party origins: fonts are self-hosted and there is no analytics.
+// Fonts are self-hosted; the only third-party origins are Google Analytics' (gtag.js and its hits).
 // blob:/data: cover three.js textures and canvas output; Chrome applies form-action to redirects
 // after a form post, so Stripe Checkout, the Stripe billing portal and the Google sign-in hop are listed.
+const GA_SCRIPT = "https://www.googletagmanager.com";
+const GA_HITS = "https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' ${GA_SCRIPT}${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: ${GA_HITS}`,
   "font-src 'self' data:",
-  `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+  `connect-src 'self' ${GA_HITS}${isProd ? "" : " ws: wss:"}`,
   "worker-src 'self' blob:",
   "media-src 'self' blob:",
   "object-src 'none'",

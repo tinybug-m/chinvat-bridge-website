@@ -28,5 +28,12 @@ export const COMPANY_PROFILE_URLS = [
  */
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.chinvatbridge.com";
 
+/**
+ * Google Analytics 4 measurement ID (public; it appears in every page's HTML), property
+ * "chinvatbridge.com". Loaded only on the production deployment (VERCEL_ENV=production), so dev,
+ * previews and e2e runs send no hits.
+ */
+export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "G-Z41BNRJHN4";
+
 export const CONTACT_EMAIL = "artin@chinvatbridge.com";
 export const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}`;
