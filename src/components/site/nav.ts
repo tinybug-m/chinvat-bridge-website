@@ -47,6 +47,9 @@ export function shellChrome(navigation: Navigation, settings: SiteSettings): She
   };
 }
 
+/** The free SEO audit is a code-owned page (app/(pages)/tools/seo-audit), so its link is code, not content. */
+export const SEO_AUDIT_LINK: SiteLink = { label: "Free SEO audit", href: "/tools/seo-audit" };
+
 /** The homepage section id a header link stands for. */
 export const sectionOf = (link: SiteLink) => link.section ?? link.href.split("#")[1];
 

@@ -2,9 +2,7 @@ import Link from "next/link";
 import { Lockup } from "@/components/brand/Lockup";
 import { Container } from "@/components/system/Container";
 import { COMPANY_LINKEDIN_URL } from "@/lib/constants";
-import { prefetchFor, type ShellChrome, type SiteLink } from "./nav";
-
-const SEO_AUDIT_LINK: SiteLink = { label: "Free SEO audit", href: "/tools/seo-audit" };
+import { SEO_AUDIT_LINK, prefetchFor, type ShellChrome, type SiteLink } from "./nav";
 
 /*
  * On small screens Explore runs the full height of the first column and

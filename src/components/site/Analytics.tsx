@@ -44,6 +44,15 @@ function gtag(..._args: unknown[]): void {
   window.dataLayer.push(arguments);
 }
 
+/**
+ * A GA4 event, for the few actions worth counting (the SEO audit funnel). Never pass an address,
+ * an email or anything a visitor typed: GA keeps it. Harmless where GA is absent (dev, private pages).
+ */
+export function track(name: string, params: Record<string, string | number | boolean> = {}): void {
+  if (typeof window === "undefined") return;
+  gtag("event", name, params);
+}
+
 let configured = false;
 
 export function Analytics({ id }: { id: string }) {

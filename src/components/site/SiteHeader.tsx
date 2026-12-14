@@ -8,14 +8,14 @@ import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
 import { cn } from "@/lib/utils";
 import { MobileMenu } from "./MobileMenu";
-import { prefetchFor, sectionOf, type ShellChrome } from "./nav";
+import { SEO_AUDIT_LINK, prefetchFor, sectionOf, type ShellChrome } from "./nav";
 import { useActiveSection } from "./useActiveSection";
 
 export function SiteHeader({ chrome }: { chrome: ShellChrome }) {
   const { sections: SECTION_LINKS, pricing: PRICING_LINK, login: LOGIN_LINK, contact: CONTACT_LINK } = chrome;
   const SECTION_IDS = SECTION_LINKS.map(sectionOf);
-  const NAV_LINKS = [...SECTION_LINKS, PRICING_LINK];
-  /** Links that are pages, not anchors: Insights and Pricing. */
+  const NAV_LINKS = [...SECTION_LINKS, SEO_AUDIT_LINK, PRICING_LINK];
+  /** Links that are pages, not anchors: Insights, the SEO audit and Pricing. */
   const PAGE_LINKS = NAV_LINKS.filter((link) => !link.href.includes("#"));
   const [scrolled, setScrolled] = useState(false);
   const active = useActiveSection(SECTION_IDS);
@@ -99,7 +99,7 @@ export function SiteHeader({ chrome }: { chrome: ShellChrome }) {
                     prefetch={prefetchFor(link.href)}
                     data-active={isActive || undefined}
                     aria-current={isActive ? currentKind : undefined}
-                    className="relative inline-flex min-h-11 items-center px-2 text-small text-ink-soft transition-colors duration-200 ease-out-quart after:absolute after:inset-x-2 after:bottom-[7px] after:h-px after:origin-left after:scale-x-0 after:bg-ink after:transition-transform after:duration-150 after:ease-out-quart hover:text-ink hover:after:scale-x-100 data-active:text-ink data-active:after:hidden motion-reduce:transition-none motion-reduce:after:transition-none xl:px-3 xl:after:inset-x-3"
+                    className="relative inline-flex min-h-11 items-center px-2 text-small whitespace-nowrap text-ink-soft transition-colors duration-200 ease-out-quart after:absolute after:inset-x-2 after:bottom-[7px] after:h-px after:origin-left after:scale-x-0 after:bg-ink after:transition-transform after:duration-150 after:ease-out-quart hover:text-ink hover:after:scale-x-100 data-active:text-ink data-active:after:hidden motion-reduce:transition-none motion-reduce:after:transition-none xl:px-3 xl:after:inset-x-3"
                   >
                     {link.label}
                   </Link>

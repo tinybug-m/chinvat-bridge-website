@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/system/Button";
+import { track } from "@/components/site/Analytics";
 import { cn } from "@/lib/utils";
 import type { AuditEvent, AuditReport, AuditStage } from "@/lib/seo-audit/types";
 import { AuditReportView, type PerformanceState } from "./AuditReport";
@@ -88,6 +89,8 @@ export function SeoAuditTool() {
       return;
     }
 
+    // Counted without the address: the audited site is the visitor's business, not GA's.
+    track("seo_audit_start");
     const shared = new URL(window.location.href);
     shared.searchParams.set("url", target);
     window.history.replaceState(null, "", shared);
@@ -117,11 +120,15 @@ export function SeoAuditTool() {
           break;
         case "error":
           failed = true;
+          track("seo_audit_error");
           setState({ status: "error", message: event.message });
           break;
         case "done":
           finished = true;
-          if (!failed && report) setState({ status: "done", report, performance });
+          if (!failed && report) {
+            setState({ status: "done", report, performance });
+            track("seo_audit_complete", { score: report.score ?? -1, speed_measured: performance.status === "done" });
+          }
           break;
       }
     };

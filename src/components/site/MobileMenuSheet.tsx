@@ -6,7 +6,7 @@ import { useRef, type CSSProperties, type MouseEvent, type RefObject } from "rea
 import { Lockup } from "@/components/brand/Lockup";
 import { ButtonLink } from "@/components/system/Button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { prefetchFor, type ShellChrome } from "./nav";
+import { SEO_AUDIT_LINK, prefetchFor, type ShellChrome } from "./nav";
 
 interface MobileMenuSheetProps {
   open: boolean;
@@ -67,7 +67,7 @@ export default function MobileMenuSheet({ open, onOpenChange, triggerRef, chrome
 
         <nav aria-label="Mobile" className="px-gutter pt-8">
           <ul>
-            {[...SECTION_LINKS, PRICING_LINK, LOGIN_LINK].map((link, i) => (
+            {[...SECTION_LINKS, SEO_AUDIT_LINK, PRICING_LINK, LOGIN_LINK].map((link, i) => (
               // The rows rise in one after another once the sheet has begun to slide in; --i is the stagger index.
               <li
                 key={link.href}

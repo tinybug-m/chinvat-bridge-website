@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { track } from "@/components/site/Analytics";
 import { recordAudit } from "@/components/site/journey";
 import { ButtonLink } from "@/components/system/Button";
 import { Chevron, Fold } from "./Fold";
@@ -455,7 +456,7 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
         </h2>
         <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">{step.body}</p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <ButtonLink href="/#contact" size="lg" arrow="right" prefetch={false}>
+          <ButtonLink href="/#contact" size="lg" arrow="right" prefetch={false} onClick={() => track("seo_audit_contact_click", { score: score ?? -1 })}>
             Talk to us about it
           </ButtonLink>
           <ButtonLink href={step.secondary.href} size="lg" variant="secondary" prefetch={false}>

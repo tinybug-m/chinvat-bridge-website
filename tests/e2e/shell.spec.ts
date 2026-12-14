@@ -52,7 +52,7 @@ test.describe("site shell", () => {
     await expect(nav.getByRole("link", { name: "Insights" })).toHaveAttribute("href", "/insights");
     await expect(nav.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing");
     // Links run in page order.
-    await expect(nav.getByRole("link")).toHaveText(["Services", "Work", "Approach", "Insights", "Pricing"]);
+    await expect(nav.getByRole("link")).toHaveText(["Services", "Work", "Approach", "Insights", "Free SEO audit", "Pricing"]);
   });
 
 });
