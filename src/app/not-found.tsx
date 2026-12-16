@@ -1,12 +1,10 @@
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { BrokenBridge } from "@/components/not-found/BrokenBridge";
-import { BodyFontScope } from "@/components/site/BodyFontScope";
 import { SiteShell } from "@/components/site/SiteShell";
 import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
 import { getSiteChrome } from "@/lib/content/read";
-import { archivo, martianMono } from "@/styles/fonts";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { settings } = await getSiteChrome();
@@ -17,8 +15,6 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: false, follow: false },
   };
 }
-
-const FONT_VARIABLES = `${archivo.variable} ${martianMono.variable}`;
 
 const rise = (delay: number) => ({ "--intro-delay": `${delay}ms` }) as CSSProperties;
 
@@ -35,8 +31,7 @@ export default async function NotFound() {
   const copy = settings.notFound;
   const CONTACT_EMAIL = settings.contactEmail;
   return (
-    <div className={`${FONT_VARIABLES} contents font-body`}>
-      <BodyFontScope className={FONT_VARIABLES} />
+    <div className="contents font-body">
       <SiteShell>
         <section aria-labelledby="not-found-title" className="relative overflow-x-clip">
           <Container className="grid grid-cols-1 pt-[calc(4rem+2rem)] pb-section lg:min-h-[clamp(40rem,100svh,54rem)] lg:grid-cols-12 lg:items-center lg:gap-x-6 lg:pt-[calc(4.5rem+2rem)]">

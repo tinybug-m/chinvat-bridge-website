@@ -1,3 +1,4 @@
+import { whenLoadedAndIdle } from "@/lib/after-load";
 import { type BudgetMember, acquireContext, releaseContext } from "./budget";
 import { debugEntry } from "./debug";
 import { detectQuality } from "./quality";
@@ -44,18 +45,6 @@ function onIdle(callback: () => void, signal: AbortSignal, timeout: number) {
     const id = setTimeout(callback, 200);
     signal.addEventListener("abort", () => clearTimeout(id));
   }
-}
-
-function whenLoadedAndIdle(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const idle = () => {
-      if (signal.aborted) return;
-      if ("requestIdleCallback" in window) window.requestIdleCallback(() => resolve(), { timeout: 1500 });
-      else setTimeout(resolve, 200);
-    };
-    if (document.readyState === "complete") idle();
-    else window.addEventListener("load", idle, { once: true, signal });
-  });
 }
 
 export class StageController implements BudgetMember, StageHandle {

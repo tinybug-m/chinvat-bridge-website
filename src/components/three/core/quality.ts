@@ -3,8 +3,9 @@ import { qualityOverride } from "./switches";
 
 /*
  * Quality tiers, decided once per page view without loading three:
- * - none: no WebGL 2 at all. Poster only.
- * - low:  DPR 1 and the cheaper material. Software or caveated WebGL, Save-Data,
+ * - none: no WebGL 2, or WebGL drawn by the CPU (no usable GPU), where every frame blocks the page.
+ *         Poster only. ?quality=low|high still forces 3D there (tests, screenshots).
+ * - low:  DPR 1 and the cheaper material. Save-Data,
  *         a dual-core CPU, or a phone that also reports little memory.
  * - high: everything else. DPR up to 2 (1.5 on phones and tablets).
  *
@@ -74,9 +75,12 @@ export function detectQuality(): QualityProfile {
     return cached;
   }
 
+  if (probe.caveat || SOFTWARE_RENDERER.test(probe.renderer)) {
+    cached = { tier: "none", dprCap: 1, mobile, reason: `software WebGL (${probe.renderer})` };
+    return cached;
+  }
+
   const reasons: string[] = [];
-  if (probe.caveat) reasons.push("major performance caveat");
-  if (SOFTWARE_RENDERER.test(probe.renderer)) reasons.push(`software renderer (${probe.renderer})`);
   if (nav.connection?.saveData) reasons.push("Save-Data");
   const cores = nav.hardwareConcurrency ?? 0;
   if (cores > 0 && cores <= 2) reasons.push(`${cores} cores`);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
+import { STAND_COLOUR, STAND_INK } from "@/components/windy-pop/stills";
 import { DuoChat } from "./DuoChat";
 import { useDuo, type DogOut } from "./DuoHome";
 import { useStore } from "./store";
@@ -111,7 +112,7 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
             </p>
             {/* Only without WebGL: the dog as a still (with WebGL it walks in from outside). */}
             {/* eslint-disable-next-line @next/next/no-img-element -- a still sized by CSS; Next's image would add nothing here */}
-            {stage === "fallback" ? <img className={styles.windowPoster} src="/windy-pop/duo/stand-colour.webp" width={1260} height={910} alt="" decoding="async" /> : null}
+            {stage === "fallback" ? <img className={styles.windowPoster} {...STAND_COLOUR} alt="" decoding="async" /> : null}
             {/*
              * Until the 3D dog is drawn: the dog drawn in ink where it will stand, crossed once by the seam into
              * colour; the live dog then takes its place. Without 3D it is where the pup loader's drawing flies to
@@ -119,11 +120,11 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
              */}
             <span className={styles.drawn} aria-hidden="true" data-pup-target="">
               {/* eslint-disable-next-line @next/next/no-img-element -- a still sized by CSS, needed before hydration */}
-              <img className={`${styles.drawnStill} ink-still`} src="/windy-pop/duo/stand-ink.webp" width={945} height={683} alt="" fetchPriority="high" decoding="async" />
+              <img className={`${styles.drawnStill} ink-still`} {...STAND_INK} alt="" fetchPriority="high" decoding="async" />
               <span className={styles.drawnClip}>
                 <span className={styles.drawnInner}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
-                  <img className={styles.drawnStill} src="/windy-pop/duo/stand-colour.webp" width={1260} height={910} alt="" decoding="async" />
+                  <img className={styles.drawnStill} {...STAND_COLOUR} alt="" decoding="async" />
                 </span>
                 <span className={styles.drawnSeam} />
               </span>

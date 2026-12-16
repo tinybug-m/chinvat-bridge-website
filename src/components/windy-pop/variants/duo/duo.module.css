@@ -403,10 +403,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .drawn {
-    animation: drawn-in 420ms var(--duo-ease) backwards;
-  }
-
+  /* The drawing itself never fades in: it is the page's largest paint, and waiting delayed it. */
   .drawnClip {
     animation: drawn-clip 2.4s var(--ease-drawn) 500ms forwards;
   }
@@ -424,12 +421,6 @@
 .window[data-fallback] .drawn,
 .window:not([data-home]) .drawn {
   opacity: 0;
-}
-
-@keyframes drawn-in {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes drawn-clip {

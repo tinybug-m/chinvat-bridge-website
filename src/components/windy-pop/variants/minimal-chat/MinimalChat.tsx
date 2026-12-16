@@ -7,7 +7,7 @@ import { Markdown } from "@/components/windy-pop/Markdown";
 import { parseMarkdown } from "@/components/windy-pop/markdown";
 import { useWindyChat, type UiMessage } from "@/components/windy-pop/useWindyChat";
 import { CONTACT_EMAIL } from "@/lib/constants";
-import { MAX_MESSAGE_CHARS } from "@/lib/windy-pop/chat-schema";
+import { MAX_MESSAGE_CHARS } from "@/lib/windy-pop/chat-protocol";
 import styles from "./minimal.module.css";
 
 /*

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { ONCE_FROM, ONCE_RATE, wireCurrent } from "./current";
+import { ONCE_FROM, ONCE_RATE, ensureCurrent, wireCurrentSoon } from "./current";
 
 /** Where a loop holds its END pose: inside the END hold of every plate's keyframes. */
 const END = 0.8;
@@ -53,7 +53,7 @@ export function PlateLoop() {
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const once = fig.getAttribute("data-reveal-by") === "energy";
-    const unwire = wireCurrent(fig);
+    const unwire = wireCurrentSoon(fig);
     let started = false;
     let held = false;
     let pointing = false;
@@ -206,7 +206,9 @@ export function PlateLoop() {
         document.visibilityState === "visible" &&
         fig.hasAttribute("data-revealed");
       const next = on ? "on" : "off";
-      if (fig.getAttribute("data-loop") !== next) {
+      // No attribute already means off (loop.css): writing it on every plate restyled all their nodes during hydration.
+      if ((fig.getAttribute("data-loop") ?? "off") !== next) {
+        if (on) ensureCurrent(fig);
         fig.setAttribute("data-loop", next);
         if (!on) hovering = false;
         else if (!once) restart();
@@ -214,7 +216,9 @@ export function PlateLoop() {
           started = true;
           jumpIn();
         }
-        resume();
+        // Before anything has played, CSS already holds every loop still: driving them all here restyled
+        // each plate while the page hydrated.
+        if (on || owned) resume();
       }
     };
 

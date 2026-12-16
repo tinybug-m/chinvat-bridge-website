@@ -11,6 +11,7 @@ import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
 import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, COMPANY_LINKEDIN_URL, COMPANY_PROFILE_URLS, GA_MEASUREMENT_ID, SITE_URL } from "@/lib/constants";
 import { getSiteChrome } from "@/lib/content/read";
+import { archivo, martianMono } from "@/styles/fonts";
 
 /**
  * Light and dark themes: the device's, or the visitor's choice (components/site/theme.ts; dark tokens in styles/tokens.css). Declaring dark
@@ -110,7 +111,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* Before first paint: whether this page view opens with the loader (SiteLoader). */}
         <script dangerouslySetInnerHTML={{ __html: LOADER_RUNTIME }} />
       </head>
-      <body className="flex min-h-full flex-col bg-paper font-body text-ink selection:bg-cobalt-700 selection:text-paper">
+      {/* The font variables are here, not on a wrapper, so portalled UI (the menu sheet) and the loader have them too. */}
+      <body className={`${archivo.variable} ${martianMono.variable} flex min-h-full flex-col bg-paper font-body text-ink selection:bg-cobalt-700 selection:text-paper`}>
         <SiteLoader />
         {/* The shell's copy for Client Components (the error boundary); server pages read it directly. */}
         <ShellChromeProvider chrome={shellChrome(navigation, settings)}>{children}</ShellChromeProvider>

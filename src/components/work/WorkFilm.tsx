@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CaseStudy } from "@/data/case-studies";
+import { whenLoadedAndIdle } from "@/lib/after-load";
 import { cn } from "@/lib/utils";
 import { Phone } from "./Phone";
 import { PROJECT_LOOKS, groundOf, shortName, statusOf } from "./looks";
@@ -18,7 +19,8 @@ import styles from "./film.module.css";
 const savesData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /*
- * One device's picture. Footage is fetched only when it is on screen: AV1 where the browser plays it,
+ * One device's picture. Footage is fetched only when it is on screen and the page
+ * itself has finished loading: AV1 where the browser plays it,
  * H.264 elsewhere, and a smaller file on phones (scripts/work/encode-film.sh makes all four). It
  * starts on the page before its entrance animation, so when it won't run (reduced motion, data saver,
  * a phone in low power mode) the finished page is shown instead.
@@ -44,8 +46,12 @@ function Footage({ slug, kind, alt, sizes, eager }: { slug: string; kind: "deskt
       },
       { threshold: 0.2 },
     );
-    observer.observe(video);
-    return () => observer.disconnect();
+    const abort = new AbortController();
+    void whenLoadedAndIdle(abort.signal).then(() => !abort.signal.aborted && observer.observe(video));
+    return () => {
+      abort.abort();
+      observer.disconnect();
+    };
   }, []);
 
   return (

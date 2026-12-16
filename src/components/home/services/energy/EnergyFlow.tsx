@@ -6,7 +6,7 @@ import { SWEEP_FROM, sweepSpan } from "../../bridge/sweep";
 import { aimPlate } from "../current";
 import { headAt, pointAt, type Box, type Port, type Stop, type Wire } from "./route";
 import { routeOffThread, type RouteArgs } from "./route-client";
-import { artworkInk, loadInk } from "./ink";
+import { artworkInk, loadInk, prepareInk } from "./ink";
 import type { InkData } from "./ink-core";
 import { holdLoader } from "@/components/site/loader/ready";
 import "./energy.css";
@@ -315,7 +315,7 @@ export function EnergyFlow() {
       }, RELAYOUT_SETTLE_MS);
     };
     // The artwork data is loaded off the main chunk; the first layout waits for it (or for its failure).
-    loadInk().then((data) => {
+    void Promise.all([loadInk(), prepareInk()]).then(([data]) => {
       if (!live) return;
       inkData = data;
       ready = true;

@@ -1,3 +1,4 @@
+import { whenLoadedAndIdle } from "@/lib/after-load";
 import "./current.css";
 
 /** Where a loop holds its END pose (PlateLoop.tsx). */
@@ -32,8 +33,11 @@ const PULSE_MAX = 46;
  * its END hold and back), keeping lines and outlines (paths, boxes) that are visible
  * there, solid (not dashed) and inked (not a paper knockout). Returns a
  * cleanup that removes the clones.
+ *
+ * Everything is measured before anything is inserted: a clone put in between
+ * two measurements makes the browser restyle the plate for each line.
  */
-export function wireCurrent(fig: HTMLElement): () => void {
+function wireCurrent(fig: HTMLElement): () => void {
   const svg = fig.querySelector("svg");
   if (!svg) return () => {};
 
@@ -50,13 +54,15 @@ export function wireCurrent(fig: HTMLElement): () => void {
     }),
   );
 
-  const pulses = lines.map((line) => {
+  const measured = lines.map((line) => {
     const len = line.getTotalLength();
-    const seg = Math.min(PULSE_MAX, len * PULSE_SHARE);
     const start = line.getPointAtLength(0);
     const end = line.getPointAtLength(len);
-    const fromSeam = Math.min(Math.abs(start.x - 200), Math.abs(end.x - 200));
+    return { line, len, fromSeam: Math.min(Math.abs(start.x - 200), Math.abs(end.x - 200)) };
+  });
 
+  const pulses = measured.map(({ line, len, fromSeam }) => {
+    const seg = Math.min(PULSE_MAX, len * PULSE_SHARE);
     const pulse = line.cloneNode() as SVGGeometryElement;
     pulse.removeAttribute("style");
     pulse.removeAttribute("opacity");
@@ -71,6 +77,52 @@ export function wireCurrent(fig: HTMLElement): () => void {
   });
 
   return () => pulses.forEach((p) => p.remove());
+}
+
+/** Plates whose current is not laid yet, and how to lay it now. */
+const waiting = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Lays a plate's current (wireCurrent) when the page has loaded and the plate
+ * is within a screen of the viewport, each plate in its own idle moment.
+ * Laying them all while React hydrated was most of the homepage's blocking
+ * time. Whoever needs the current sooner calls ensureCurrent. Returns a cleanup.
+ */
+export function wireCurrentSoon(fig: HTMLElement): () => void {
+  const abort = new AbortController();
+  const { signal } = abort;
+  let unwire = () => {};
+  const lay = () => {
+    if (signal.aborted) return;
+    abort.abort();
+    waiting.delete(fig);
+    unwire = wireCurrent(fig);
+  };
+  waiting.set(fig, lay);
+  void whenLoadedAndIdle(signal).then(() => {
+    if (signal.aborted) return;
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        near.disconnect();
+        if ("requestIdleCallback" in window) requestIdleCallback(lay, { timeout: 1000 });
+        else setTimeout(lay, 50);
+      },
+      { rootMargin: "100% 0px" },
+    );
+    near.observe(fig);
+    signal.addEventListener("abort", () => near.disconnect());
+  });
+  return () => {
+    abort.abort();
+    waiting.delete(fig);
+    unwire();
+  };
+}
+
+/** Lays the plate's current now if it is still waiting: before anything plays or aims it. */
+export function ensureCurrent(fig: HTMLElement) {
+  waiting.get(fig)?.();
 }
 
 /** Runs `read` with every loop of the figure seeked to its END hold, then puts them back. */
@@ -103,6 +155,7 @@ function inEndPose<T>(fig: HTMLElement, read: () => T): T {
  * where the energy leaves it, or null for a plate with no story to time.
  */
 export function aimPlate(fig: HTMLElement, port: { x: number; y: number }, exit?: { x: number; y: number }) {
+  ensureCurrent(fig);
   const svg = fig.querySelector("svg");
   const toBoard = svg?.getScreenCTM()?.inverse();
   if (!svg || !toBoard) return null;

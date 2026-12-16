@@ -2,13 +2,9 @@
 
 import { useEffect } from "react";
 import { EmailLink } from "@/components/atoms/EmailLink";
-import { BodyFontScope } from "@/components/site/BodyFontScope";
 import { Button, ButtonLink } from "@/components/system/Button";
 import { ClientSiteShell as SiteShell } from "@/components/site/ShellChromeProvider";
 import { StatusPage } from "@/components/templates/StatusPage";
-import { archivo, martianMono } from "@/styles/fonts";
-
-const FONT_VARIABLES = `${archivo.variable} ${martianMono.variable}`;
 
 /*
  * The app-level error boundary sits outside both route groups, so like the
@@ -27,8 +23,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className={`${FONT_VARIABLES} contents font-body`}>
-      <BodyFontScope className={FONT_VARIABLES} />
+    <div className="contents font-body">
       <SiteShell>
         <StatusPage
           bare

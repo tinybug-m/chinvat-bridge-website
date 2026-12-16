@@ -1,8 +1,8 @@
 "use client";
 
-import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { whenLoadedAndIdle } from "@/lib/after-load";
 
 /*
  * Google Analytics 4, with the page views sent from here rather than by gtag's own history tracking
@@ -55,6 +55,38 @@ export function track(name: string, params: Record<string, string | number | boo
 
 let configured = false;
 
+/** How long after the page has loaded the tag is fetched when the visitor does nothing. */
+const TAG_DELAY_MS = 3000;
+const INTERACTIONS = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+
+/**
+ * Fetches gtag.js (about 180 KB) last: at the first interaction, or TAG_DELAY_MS after the page has loaded.
+ * Hits made before it arrives wait in the data layer, so none is lost unless the page is left first.
+ */
+function loadTag(id: string): () => void {
+  const abort = new AbortController();
+  const { signal } = abort;
+  let timer = 0;
+  const load = () => {
+    abort.abort();
+    clearTimeout(timer);
+    if (document.getElementById("ga-gtag")) return;
+    const script = document.createElement("script");
+    script.id = "ga-gtag";
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
+    document.head.append(script);
+  };
+  for (const type of INTERACTIONS) window.addEventListener(type, load, { passive: true, signal });
+  void whenLoadedAndIdle(signal).then(() => {
+    if (!signal.aborted) timer = window.setTimeout(load, TAG_DELAY_MS);
+  });
+  return () => {
+    abort.abort();
+    clearTimeout(timer);
+  };
+}
+
 export function Analytics({ id }: { id: string }) {
   const pathname = usePathname();
 
@@ -76,5 +108,7 @@ export function Analytics({ id }: { id: string }) {
     gtag("event", "page_view", { page_location: pageLocation, page_title: document.title });
   }, [pathname, id]);
 
-  return <Script id="ga-gtag" src={`https://www.googletagmanager.com/gtag/js?id=${id}`} strategy="afterInteractive" />;
+  useEffect(() => loadTag(id), [id]);
+
+  return null;
 }

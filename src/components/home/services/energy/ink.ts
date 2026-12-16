@@ -37,6 +37,23 @@ export function loadInk(): Promise<InkData | null> {
   return loading;
 }
 
+/** Each plate's fingerprint. Its markup does not change once the page is there, so it is worked out once. */
+const signatures = new WeakMap<SVGSVGElement, string>();
+function signatureOf(svg: SVGSVGElement) {
+  let sig = signatures.get(svg);
+  if (sig === undefined) signatures.set(svg, (sig = signature(svg)));
+  return sig;
+}
+
+/** Fingerprints the page's plates ahead of artworkInk, each in its own task, so the page is never held up by all of them. */
+export async function prepareInk() {
+  for (const node of document.querySelectorAll("[data-energy-ports]")) {
+    if (!(node instanceof SVGSVGElement)) continue;
+    await new Promise((resolve) => setTimeout(resolve));
+    signatureOf(node);
+  }
+}
+
 /** Ink for every plate in `nodes` (the stops; non-SVG stops have none), from `data` where it matches, else sampled. */
 export function artworkInk(nodes: (HTMLElement | SVGSVGElement)[], toLayer: ToLayer, data: InkData | null): Ink[] {
   const bySig = new Map((data?.plates ?? []).map((p) => [p.sig, p]));
@@ -44,7 +61,7 @@ export function artworkInk(nodes: (HTMLElement | SVGSVGElement)[], toLayer: ToLa
   const missing: number[] = [];
   nodes.forEach((node, stop) => {
     if (!(node instanceof SVGSVGElement)) return;
-    const plate = bySig.get(signature(node));
+    const plate = bySig.get(signatureOf(node));
     const m = node.getScreenCTM();
     if (plate && m) {
       const before = ink.length;

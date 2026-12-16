@@ -19,7 +19,7 @@ with `WINDY_POP_LAB_ENABLED=1` and a model key. Otherwise the pages show the dog
 | Chat | `variants/minimal-chat/`, `useWindyChat.ts`, `Handoff.tsx`, `Markdown.tsx` |
 | Chat server | `src/app/api/windy-pop/chat/route.ts`, `src/lib/windy-pop/` |
 | Looks | `looks.ts`: the hologram (the homepage's, `DEFAULT_LOOK`) and the original, via `<WindyPopSkin>` or the stage's `skin` prop |
-| Stills | `public/windy-pop/duo/stand-{ink,colour}.webp`: the hero dog in place, drawn and built (the intro, the pup loader, the no-WebGL hero). `node scripts/windy-pop/capture-stills.mjs` with a dev server running (dev-only page `/windy-pup-capture`); recapture after changing the dog's look (`--look` for another than the default). `ink.webp` is the corner dog's no-WebGL still |
+| Stills | `public/windy-pop/duo/stand-{ink,colour}.webp`: the hero dog in place, drawn and built (the intro, the pup loader, the no-WebGL hero). `node scripts/windy-pop/capture-stills.mjs` with a dev server running (dev-only page `/windy-pup-capture`); recapture after changing the dog's look (`--look` for another than the default). Phones get the `-680` files (`src/components/windy-pop/stills.ts`). `ink.webp` is the corner dog's no-WebGL still. Where WebGL is drawn by the CPU (no usable GPU) the stills are shown too (`three/core/quality.ts`); `?quality=low` forces 3D |
 
 ## How the page opens
 

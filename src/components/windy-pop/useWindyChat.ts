@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { MAX_MESSAGE_CHARS, MOODS, trimMessages, type Mood, type WindyErrorCode, type WindyEvent } from "@/lib/windy-pop/chat-schema";
+import { MAX_MESSAGE_CHARS, MOODS, trimMessages, type Mood, type WindyErrorCode, type WindyEvent } from "@/lib/windy-pop/chat-protocol";
 
 export type { Mood };
 export type ChatStatus = "idle" | "thinking" | "responding" | "error";
