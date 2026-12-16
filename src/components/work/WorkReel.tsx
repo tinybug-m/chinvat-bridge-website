@@ -18,7 +18,7 @@ import styles from "./reel.module.css";
  */
 
 /** The shortest film, so the next project comes on before any of them starts again. */
-const SCENE_MS = 10250;
+const SCENE_MS = 11750;
 
 export function WorkReel({ heading, studies }: { heading: string; studies: CaseStudy[] }) {
   const [index, setIndex] = useState(0);

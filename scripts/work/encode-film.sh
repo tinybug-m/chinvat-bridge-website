@@ -11,7 +11,7 @@ export SVT_LOG=1
 encode() { # master, output, size, budget in KB, codec
   local crfs args crf
   if [ "$5" = av1 ]; then
-    crfs="50 54 58" args="-c:v libsvtav1 -preset 6 -g 240"
+    crfs="50 54 58" args="-c:v libsvtav1 -preset 6 -g 480"
   else
     crfs="31 33 35 37" args="-c:v libx264 -preset veryslow"
   fi
@@ -24,15 +24,15 @@ encode() { # master, output, size, budget in KB, codec
 
 for master in "$src"/*-desktop.mp4; do
   name=$(basename "$master" .mp4)
-  encode "$master" "$out/$name.av1.mp4" 1440:900 620 av1
-  encode "$master" "$out/$name.mp4" 1440:900 650 h264
-  encode "$master" "$out/$name-small.av1.mp4" 960:600 280 av1
-  encode "$master" "$out/$name-small.mp4" 960:600 320 h264
+  encode "$master" "$out/$name.av1.mp4" 1440:900 750 av1
+  encode "$master" "$out/$name.mp4" 1440:900 850 h264
+  encode "$master" "$out/$name-small.av1.mp4" 960:600 330 av1
+  encode "$master" "$out/$name-small.mp4" 960:600 420 h264
 done
 for master in "$src"/*-mobile.mp4; do
   name=$(basename "$master" .mp4)
-  encode "$master" "$out/$name.av1.mp4" 480:960 330 av1
-  encode "$master" "$out/$name.mp4" 480:960 340 h264
-  encode "$master" "$out/$name-small.av1.mp4" 360:720 200 av1
-  encode "$master" "$out/$name-small.mp4" 360:720 210 h264
+  encode "$master" "$out/$name.av1.mp4" 480:960 380 av1
+  encode "$master" "$out/$name.mp4" 480:960 450 h264
+  encode "$master" "$out/$name-small.av1.mp4" 360:720 230 av1
+  encode "$master" "$out/$name-small.mp4" 360:720 280 h264
 done
