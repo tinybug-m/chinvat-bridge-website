@@ -37,7 +37,7 @@ export default function AboutPage() {
       <PageHeader
         kicker="About us"
         title="Four people who build the way across."
-        lede="Chinvat Bridge is a UK-based technology consultancy. We help businesses use AI, automation, software and SEO to work better and grow, and we work with clients worldwide."
+        lede="Chinvat Bridge is a UK-based technology consultancy. We help businesses use AI, automation, software and SEO to work better and grow, wherever they are."
         ruled={false}
       />
 
@@ -77,7 +77,7 @@ export default function AboutPage() {
               <TextLink href="/work" prefetch={false}>
                 our website redesigns
               </TextLink>
-              , with the story of how each one was made.
+              : client work and our own concepts, each with the story of how it was made.
             </p>
           </div>
           <ul className="border-b border-line lg:col-span-6 lg:col-start-7">
