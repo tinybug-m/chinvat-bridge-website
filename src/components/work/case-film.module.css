@@ -1,0 +1,391 @@
+.page {
+  --deep: color-mix(in oklab, var(--ground), black 34%);
+  --lamp: color-mix(in oklab, var(--ground), white 22%);
+  position: relative;
+  background: var(--deep);
+  color: var(--light);
+}
+
+.opening {
+  top: 4.5rem;
+  height: calc(100svh - 4.5rem);
+}
+
+/* Opening: the homepage scene; from lg the screen turns to face the reader and fills the window. */
+@supports (animation-timeline: view()) {
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .run {
+      height: 250svh;
+      view-timeline: --run block;
+    }
+    .opening [data-screen] {
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100%;
+      aspect-ratio: auto;
+      transform: none;
+      transform-origin: 50% 50%;
+      border-radius: 0;
+      box-shadow: none;
+      animation: face linear both;
+      animation-timeline: --run;
+      animation-range: contain 4% contain 68%;
+    }
+    .opening [data-phone] {
+      animation: leave linear both;
+      animation-timeline: --run;
+      animation-range: contain 4% contain 40%;
+    }
+    .title {
+      animation: clear linear both;
+      animation-timeline: --run;
+      animation-range: contain 4% contain 28%;
+    }
+  }
+}
+
+@keyframes face {
+  from {
+    transform: translate3d(34vw, 3svh, 0) rotateY(-24deg) rotateX(7deg) rotateZ(2deg) scale(0.78);
+    border-radius: 14px;
+    box-shadow: -50px 90px 120px -20px rgb(0 0 0 / 0.7);
+  }
+}
+
+@keyframes leave {
+  from {
+    transform: rotateY(-14deg) rotateX(5deg) rotateZ(3deg);
+  }
+  to {
+    transform: translate3d(12%, 125%, 0) rotateY(-4deg) rotateX(16deg) rotateZ(9deg);
+  }
+}
+
+@keyframes clear {
+  to {
+    opacity: 0;
+    transform: translate3d(-8vw, 0, 0);
+    visibility: hidden;
+  }
+}
+
+.story {
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: clamp(7rem, 22svh, 14rem) var(--spacing-gutter);
+  font-family: var(--font-brand), sans-serif;
+  font-size: clamp(1.9rem, 4.1vw, 4rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+  text-wrap: pretty;
+}
+
+.heading {
+  font-family: var(--font-brand), sans-serif;
+  font-size: clamp(2.1rem, 3.9vw, 3.9rem);
+  font-weight: 550;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.body {
+  max-width: 32ch;
+  margin-top: 1.5rem;
+  font-size: var(--text-lede);
+  line-height: 1.45;
+  opacity: 0.86;
+  text-wrap: pretty;
+}
+
+.race,
+.weight {
+  max-width: var(--container-page);
+  margin-inline: auto;
+  padding: clamp(4rem, 12svh, 8rem) var(--spacing-gutter);
+}
+
+.weight {
+  display: grid;
+  gap: 4rem;
+  align-items: center;
+}
+
+.squares {
+  position: relative;
+  width: 100%;
+  max-width: 40rem;
+  aspect-ratio: 1;
+  background: color-mix(in oklab, var(--ground), white 12%);
+  font-size: var(--text-title);
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+
+.old {
+  position: absolute;
+  top: 1.25rem;
+  left: 1.5rem;
+  line-height: 1;
+}
+
+.new {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18%;
+  aspect-ratio: 1;
+  background: var(--light);
+}
+
+.newLabel {
+  position: absolute;
+  right: 21%;
+  bottom: 0.75rem;
+  font-size: var(--text-heading);
+  line-height: 1;
+}
+
+.scores {
+  width: 100%;
+  margin-top: 2.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scores caption {
+  padding-bottom: 1rem;
+  text-align: left;
+  font-size: var(--text-small);
+  opacity: 0.8;
+}
+
+.scores thead th {
+  font-size: var(--text-small);
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.scores tbody th {
+  text-align: left;
+  font-weight: 400;
+}
+
+.scores tbody td {
+  width: 5.5rem;
+  padding-block: 0.35rem;
+  font-size: var(--text-heading);
+  opacity: 0.65;
+}
+
+.scores tbody td:last-child {
+  font-weight: 600;
+  opacity: 1;
+}
+
+.note {
+  max-width: 52ch;
+  margin-top: 1.5rem;
+  font-size: var(--text-small);
+  line-height: 1.5;
+  opacity: 0.75;
+}
+
+/* Close-ups: a part of the design as a large plate, angled away from its caption. */
+.closeup {
+  --turn: -20deg;
+  --roll: 2deg;
+  position: relative;
+  display: flex;
+  min-height: 100svh;
+  align-items: flex-end;
+  overflow-x: clip;
+  perspective: 2200px;
+  background: radial-gradient(55% 60% at 70% 45%, var(--lamp), transparent 75%);
+}
+
+.closeup[data-side="left"] {
+  --turn: 20deg;
+  --roll: -2deg;
+  justify-content: flex-end;
+  background: radial-gradient(55% 60% at 30% 45%, var(--lamp), transparent 75%);
+}
+
+.plate {
+  position: absolute;
+  top: 50%;
+  left: 36%;
+  width: 78vw;
+  overflow: hidden;
+  border-radius: 12px;
+  transform: translateY(-50%) rotateY(var(--turn)) rotateX(6deg) rotateZ(var(--roll));
+  transform-origin: 0 50%;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 90px 120px -20px rgb(0 0 0 / 0.65);
+}
+
+.closeup[data-side="left"] .plate {
+  right: 36%;
+  left: auto;
+  transform-origin: 100% 50%;
+}
+
+.shot {
+  object-fit: cover;
+  object-position: top;
+}
+
+.caption {
+  position: relative;
+  width: 34vw;
+  padding: 0 0 clamp(3rem, 11svh, 7rem) max(var(--spacing-gutter), calc((100vw - var(--container-page)) / 2 + var(--spacing-gutter)));
+}
+
+.closeup[data-side="left"] .caption {
+  padding-right: max(var(--spacing-gutter), calc((100vw - var(--container-page)) / 2 + var(--spacing-gutter)));
+  padding-left: 0;
+}
+
+.phones {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 4vw, 4.5rem);
+  overflow: hidden;
+  padding-block: clamp(6rem, 18svh, 11rem);
+  background: radial-gradient(45% 60% at 50% 50%, var(--lamp), transparent 78%);
+}
+
+.handset {
+  width: clamp(11rem, 21vw, 20rem);
+  flex: none;
+  position: relative;
+  box-shadow: 0 60px 80px -20px rgb(0 0 0 / 0.65);
+}
+
+.handset:nth-child(1) {
+  translate: 0 4rem;
+}
+
+.handset:nth-child(3) {
+  translate: 0 -4rem;
+}
+
+.notes {
+  display: grid;
+  max-width: var(--container-page);
+  gap: 2.5rem;
+  margin-inline: auto;
+  padding: clamp(3rem, 8svh, 5.5rem) var(--spacing-gutter);
+}
+
+.notes ul {
+  display: grid;
+  gap: 2.25rem 3rem;
+  list-style: none;
+}
+
+.notes h3 {
+  font-size: var(--text-subheading);
+  font-weight: 550;
+}
+
+.notes li p {
+  max-width: 44ch;
+  margin-top: 0.5rem;
+  line-height: 1.55;
+  opacity: 0.85;
+}
+
+@media (min-width: 1024px) {
+  .notes {
+    grid-template-columns: 4fr 8fr;
+  }
+  .notes ul {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Credits, set the way a film sets them: role against name, about a centre line. */
+.credits {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(5rem, 16svh, 10rem) var(--spacing-gutter);
+  font-size: var(--text-lede);
+}
+
+.credits > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.credits dt {
+  text-align: right;
+  opacity: 0.7;
+}
+
+.credits dd {
+  max-width: 26ch;
+  margin: 0;
+  text-wrap: balance;
+}
+
+@media (min-width: 1024px) {
+  .weight {
+    grid-template-columns: 1fr 1fr;
+    gap: 8vw;
+  }
+}
+
+@media (max-width: 1023px) {
+  .closeup,
+  .closeup[data-side="left"] {
+    display: block;
+    min-height: 0;
+    padding: 4rem 0 5rem;
+  }
+  .plate,
+  .closeup[data-side="left"] .plate {
+    position: relative;
+    top: auto;
+    right: auto;
+    left: 7%;
+    width: 128vw;
+    transform: rotateY(-14deg) rotateX(5deg) rotateZ(1.5deg);
+    transform-origin: 0 50%;
+  }
+  .closeup[data-side="left"] .plate {
+    left: -35%;
+    transform: rotateY(14deg) rotateX(5deg) rotateZ(-1.5deg);
+    transform-origin: 100% 50%;
+  }
+  .caption,
+  .closeup[data-side="left"] .caption {
+    width: auto;
+    padding: 3.5rem var(--spacing-gutter) 0;
+  }
+}
+
+/* The plate swings into its angle as the close-up arrives. */
+@supports (animation-timeline: view()) {
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .closeup {
+      view-timeline: --closeup block;
+    }
+    .plate {
+      animation: plate linear backwards;
+      animation-timeline: --closeup;
+      animation-range: entry 10% entry 100%;
+    }
+  }
+}
+
+@keyframes plate {
+  from {
+    transform: translateY(-38%) rotateY(calc(var(--turn) * 2.3)) rotateX(16deg) rotateZ(calc(var(--roll) * 3));
+  }
+}

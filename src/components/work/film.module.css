@@ -1,0 +1,178 @@
+.film {
+  position: relative;
+}
+
+.scene {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 40rem;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--light);
+  /* One lamp behind the screen, falling off into the project's colour in shadow. */
+  background:
+    radial-gradient(60% 75% at 68% 42%, color-mix(in oklab, var(--ground), white 30%), transparent 75%),
+    linear-gradient(100deg, color-mix(in oklab, var(--ground), black 34%), var(--ground));
+}
+
+.set {
+  position: absolute;
+  inset: 0;
+  perspective: 2200px;
+  perspective-origin: 30% 45%;
+}
+
+.screen {
+  position: absolute;
+  top: 13%;
+  left: 44%;
+  width: max(72vw, 108svh);
+  aspect-ratio: 1440 / 900;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+  transform: rotateY(-24deg) rotateX(7deg) rotateZ(2deg);
+  transform-origin: 0 50%;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.16),
+    -1px 1px 0 6px rgb(0 0 0 / 0.55),
+    -50px 90px 120px -20px rgb(0 0 0 / 0.7);
+}
+
+.phone {
+  position: absolute;
+  bottom: -7%;
+  left: 55%;
+  height: min(64svh, 40rem);
+  transform: rotateY(-14deg) rotateX(5deg) rotateZ(3deg);
+  box-shadow: -40px 60px 80px -10px rgb(0 0 0 / 0.75);
+}
+
+.video,
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* The words stand in the dark side of the set. */
+.words {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  display: flex;
+  width: 44vw;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 0 0 clamp(2.5rem, 8svh, 5.5rem) max(var(--spacing-gutter), calc((100vw - var(--container-page)) / 2 + var(--spacing-gutter)));
+}
+
+.name {
+  font-family: var(--font-brand), sans-serif;
+  font-size: clamp(3rem, 5.5vw, 6.5rem);
+  font-weight: 550;
+  line-height: 0.88;
+  letter-spacing: -0.05em;
+}
+
+.line {
+  max-width: 20ch;
+  margin-top: 1.75rem;
+  font-size: var(--text-heading);
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+}
+
+.link {
+  margin-top: 2.25rem;
+  padding: 0.9rem 1.75rem;
+  border-radius: 999px;
+  background: var(--light);
+  color: color-mix(in oklab, var(--ground), black 45%);
+  font-weight: 550;
+  transition: scale 200ms var(--ease-out-quart);
+}
+
+.link:hover {
+  scale: 1.04;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--light);
+  outline-offset: 4px;
+}
+
+.status {
+  margin-top: 1.5rem;
+  font-size: var(--text-small);
+  opacity: 0.75;
+}
+
+/* The camera settles as a scene arrives: the screen swings in from a steeper angle. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scene {
+      view-timeline: --scene block;
+    }
+    .screen,
+    .phone {
+      animation: swing linear backwards;
+      animation-timeline: --scene;
+      animation-range: entry 0% entry 100%;
+    }
+    .phone {
+      animation-name: rise;
+    }
+  }
+}
+
+@keyframes swing {
+  from {
+    transform: translate3d(14%, 10%, -500px) rotateY(-52deg) rotateX(16deg) rotateZ(7deg);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translate3d(10%, 45%, 0) rotateY(-38deg) rotateX(12deg) rotateZ(10deg);
+  }
+}
+
+@media (max-width: 1023px) {
+  .screen {
+    top: 11%;
+    left: 8%;
+    width: 150vw;
+  }
+  .phone {
+    top: 21%;
+    bottom: auto;
+    left: 50%;
+    height: 43svh;
+  }
+  .words {
+    inset: auto 0 0;
+    width: auto;
+    padding: 9rem var(--spacing-gutter) 2rem;
+    background: linear-gradient(transparent, color-mix(in oklab, var(--ground), black 34%) 38%);
+  }
+  .name {
+    font-size: clamp(2.75rem, 12.5vw, 6rem);
+  }
+  .line {
+    max-width: 26ch;
+    margin-top: 1rem;
+  }
+  .link {
+    margin-top: 1.5rem;
+  }
+  .status {
+    margin-top: 1rem;
+  }
+}

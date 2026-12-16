@@ -24,7 +24,7 @@ export async function HomeSections({ hero, contact }: { hero: ReactNode; contact
     <SiteShell>
       {hero}
       <Services heading={services.heading} services={chrome.services.items} />
-      <Work content={work} projects={chrome.workProjects.items} />
+      <Work content={work} />
       <Bridge content={approach} />
       <Method content={method} steps={chrome.processSteps.items} />
       <Capabilities content={capabilities} items={chrome.capabilities.items} />

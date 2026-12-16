@@ -1,0 +1,102 @@
+.phone {
+  aspect-ratio: 71.6 / 147.6;
+  container-type: inline-size;
+  /* The shadow the caller gives follows the body's corners. */
+  border-radius: 14.5% / 7.03%;
+}
+
+.body {
+  position: absolute;
+  inset: 0;
+  border-radius: 14.5cqw;
+  /* Brushed titanium: light on the edges that face the lamp, dark on the ones that don't. */
+  background: linear-gradient(105deg, #8d8f93, #55575b 9%, #3a3c40 50%, #4b4d51 91%, #9a9ca0);
+  box-shadow: inset 0 0 0.6cqw rgb(255 255 255 / 0.45);
+}
+
+.frame {
+  position: absolute;
+  inset: 1cqw;
+  border-radius: 13.5cqw;
+  background: #050506;
+}
+
+.display {
+  position: absolute;
+  inset: 2.3cqw;
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  border-radius: 11.2cqw;
+  background: #000;
+}
+
+.status {
+  position: relative;
+  display: flex;
+  height: 13.4cqw;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1cqw 7cqw 0 10.5cqw;
+  font-size: 4.1cqw;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.status svg {
+  width: 17cqw;
+}
+
+.island {
+  position: absolute;
+  top: 2.7cqw;
+  left: 50%;
+  width: 28cqw;
+  height: 8.2cqw;
+  border-radius: 99cqw;
+  background: #000;
+  translate: -50% 0;
+}
+
+.page {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.action,
+.up,
+.down,
+.power {
+  position: absolute;
+  z-index: -1;
+  width: 1.4cqw;
+  border-radius: 0.6cqw;
+  background: linear-gradient(90deg, #7c7e82, #3c3e42);
+}
+
+.action {
+  top: 31cqw;
+  left: -0.8cqw;
+  height: 6.5cqw;
+}
+
+.up {
+  top: 44cqw;
+  left: -0.8cqw;
+  height: 13cqw;
+}
+
+.down {
+  top: 60.5cqw;
+  left: -0.8cqw;
+  height: 13cqw;
+}
+
+.power {
+  top: 49cqw;
+  right: -0.8cqw;
+  height: 20.5cqw;
+}
