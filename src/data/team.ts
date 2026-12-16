@@ -16,7 +16,12 @@ export interface TeamMember {
 }
 
 export const TEAM: TeamMember[] = [
-  { name: "Artin Khodarahmi", role: "Chief Executive Officer", note: "Write to the email address on this site and it goes to Artin." },
+  {
+    name: "Artin Khodarahmi",
+    role: "Founder and Chief Executive Officer",
+    note: "Founded Chinvat Bridge and leads our marketing.",
+    profile: { label: "LinkedIn", href: "https://www.linkedin.com/in/artin-khodarahmi-0937a0445/" },
+  },
   {
     name: "Arshia Ranjbar",
     role: "Chief Technology Officer and co-founder",
