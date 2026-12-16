@@ -34,10 +34,10 @@ test.describe("site shell", () => {
     await trigger.click();
     // Insights is the index page, not the homepage teaser.
     await expect(dialog.getByRole("link", { name: "Insights" })).toHaveAttribute("href", "/insights");
-    await dialog.getByRole("link", { name: /Approach/ }).click();
+    await dialog.getByRole("link", { name: "Work" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/#approach$/);
-    await expect(page.locator("#approach")).toBeInViewport();
+    await expect(page).toHaveURL(/#work$/);
+    await expect(page.locator("#work")).toBeInViewport();
   });
 
   test("the theme follows the device until the visitor switches it, and the choice is remembered", async ({ page }) => {
@@ -64,15 +64,15 @@ test.describe("site shell", () => {
     test.skip(testInfo.project.name !== "desktop", "desktop only");
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
-    for (const name of ["Services", "Work", "Approach"]) {
+    for (const name of ["Services", "Work"]) {
       await nav.getByRole("link", { name }).click();
       // Generous: the long smooth scroll passes the 3D stages, which can hold the main thread for a few seconds.
-      await expect(page.locator(`#${name === "Approach" ? "approach" : name.toLowerCase()}`)).toBeInViewport({ timeout: 20_000 });
+      await expect(page.locator(`#${name.toLowerCase()}`)).toBeInViewport({ timeout: 20_000 });
     }
     await expect(nav.getByRole("link", { name: "Insights" })).toHaveAttribute("href", "/insights");
     await expect(nav.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing");
     // Links run in page order.
-    await expect(nav.getByRole("link")).toHaveText(["Services", "Work", "Approach", "Insights", "Free SEO audit", "Pricing"]);
+    await expect(nav.getByRole("link")).toHaveText(["Services", "Work", "Insights", "Free SEO audit", "Pricing"]);
   });
 
 });

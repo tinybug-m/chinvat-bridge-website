@@ -65,6 +65,7 @@ The owner wants commits and pushes to be quick. Don't run more than this unless 
 - **Work** (`src/data/case-studies.ts`: facts and order; `components/work/looks.ts`: colours and copy): the homepage
   reel (`WorkReel`), `/work` (`WorkFilm`) and `/work/<slug>` (`CaseFilm`). Concepts say so and are noindex. Footage in
   `public/work/film/` comes from `scripts/work/encode-film.sh`; the reel's `SCENE_MS` must not exceed the shortest film.
+- **About** (`/about`): people in `src/data/team.ts` (confirmed facts only, never a guessed role), UI in `components/about/`.
 - **Pricing** comes from the Supabase `plans` table via `getPlans()` in `src/data/pricing.ts`, not from code.
   Wording changes are SQL (example: `seo/remediation-2026-11-21/pricing-wording.sql`).
 - **Subscribe flow**: `/pricing` → `/subscribe/details` → `actions/checkout.ts` (Stripe Checkout) →

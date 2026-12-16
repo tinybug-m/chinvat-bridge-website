@@ -6,7 +6,7 @@ import { useRef, type CSSProperties, type MouseEvent, type RefObject } from "rea
 import { Lockup } from "@/components/brand/Lockup";
 import { ButtonLink } from "@/components/system/Button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { SEO_AUDIT_LINK, prefetchFor, type ShellChrome } from "./nav";
+import { ABOUT_LINK, SEO_AUDIT_LINK, menuSections, prefetchFor, type ShellChrome } from "./nav";
 
 interface MobileMenuSheetProps {
   open: boolean;
@@ -18,7 +18,8 @@ interface MobileMenuSheetProps {
 
 /** The sheet itself. Loaded on demand by MobileMenu: Radix Dialog and its scroll lock stay out of the first bundle. */
 export default function MobileMenuSheet({ open, onOpenChange, triggerRef, chrome }: MobileMenuSheetProps) {
-  const { sections: SECTION_LINKS, pricing: PRICING_LINK, login: LOGIN_LINK, contact: CONTACT_LINK, contactEmail: CONTACT_EMAIL } = chrome;
+  const { pricing: PRICING_LINK, login: LOGIN_LINK, contact: CONTACT_LINK, contactEmail: CONTACT_EMAIL } = chrome;
+  const SECTION_LINKS = menuSections(chrome);
   const pendingTarget = useRef<string | null>(null);
   const pathname = usePathname();
 
@@ -67,7 +68,7 @@ export default function MobileMenuSheet({ open, onOpenChange, triggerRef, chrome
 
         <nav aria-label="Mobile" className="px-gutter pt-8">
           <ul>
-            {[...SECTION_LINKS, SEO_AUDIT_LINK, PRICING_LINK, LOGIN_LINK].map((link, i) => (
+            {[...SECTION_LINKS, SEO_AUDIT_LINK, PRICING_LINK, ABOUT_LINK, LOGIN_LINK].map((link, i) => (
               // The rows rise in one after another once the sheet has begun to slide in; --i is the stagger index.
               <li
                 key={link.href}

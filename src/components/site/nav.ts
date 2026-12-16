@@ -13,7 +13,7 @@ export interface SiteLink {
  * policy and the section aliases below are code.
  */
 export interface ShellChrome {
-  /** Homepage chapters in the header, in page order. Insights goes to /insights but lights for the #insights teaser. */
+  /** Homepage chapters, in page order: all in the footer, menuSections() of them in the header. Insights goes to /insights but lights for the #insights teaser. */
   sections: SiteLink[];
   pricing: SiteLink;
   login: SiteLink;
@@ -50,6 +50,15 @@ export function shellChrome(navigation: Navigation, settings: SiteSettings): She
 /** The free SEO audit is a code-owned page (app/(pages)/tools/seo-audit), so its link is code, not content. */
 export const SEO_AUDIT_LINK: SiteLink = { label: "Free SEO audit", href: "/tools/seo-audit" };
 
+/** The About page is code-owned too (app/(pages)/about). In the footer and mobile menu; the desktop header has no room for it. */
+export const ABOUT_LINK: SiteLink = { label: "About us", href: "/about" };
+
+/** Homepage chapters linked from the footer only, to keep the header and mobile menu short. */
+const FOOTER_ONLY_SECTIONS = new Set(["approach"]);
+
+/** The chapters the header and mobile menu list. */
+export const menuSections = (chrome: ShellChrome) => chrome.sections.filter((link) => !FOOTER_ONLY_SECTIONS.has(sectionOf(link)));
+
 /** The homepage section id a header link stands for. */
 export const sectionOf = (link: SiteLink) => link.section ?? link.href.split("#")[1];
 
@@ -58,11 +67,3 @@ export const sectionOf = (link: SiteLink) => link.section ?? link.href.split("#"
  * would prefetch the page onto itself, and the inner pages load on click rather than on sight.
  */
 export const prefetchFor = (href: string) => (href.startsWith("/#") || href !== "/" ? false : undefined);
-
-/**
- * Sections without a header link light up the nearest chapter instead.
- * Capabilities has none on purpose: reading it must not hand the highlight back to Services.
- */
-export const SECTION_ALIASES: Record<string, string> = {
-  method: "approach",
-};

@@ -28,6 +28,7 @@ const CODE_PAGES = [
   { kind: "page" as const, path: "/work", lastModified: null },
   // Unofficial concepts are noindex, so they are not listed.
   ...CASE_STUDIES.filter((c) => c.kind === "client").map((c) => ({ kind: "page" as const, path: `/work/${c.slug}`, lastModified: null })),
+  { kind: "page" as const, path: "/about", lastModified: null },
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

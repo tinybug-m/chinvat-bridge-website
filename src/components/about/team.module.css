@@ -1,0 +1,38 @@
+/*
+ * Drawn to built, the site's one idea, applied to the team's names: each name enters as an outline and
+ * fills with ink from left to right as it rises up the screen. Without scroll-driven animations, with
+ * reduced motion or in forced colours, the name is simply solid.
+ */
+@property --built {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (animation-timeline: view()) and (-webkit-text-stroke: 1px red) and (background-clip: text) {
+    .name {
+      color: transparent;
+      background: linear-gradient(90deg, var(--color-ink) var(--built), var(--color-paper) var(--built)) text;
+      -webkit-text-stroke: 1px var(--color-ink);
+      animation: build linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 42%;
+    }
+  }
+}
+
+@keyframes build {
+  from {
+    --built: 0%;
+  }
+  /* Once filled, the outline goes, so a built name has the same weight as the page's headline. */
+  85% {
+    --built: 100%;
+    -webkit-text-stroke-width: 1px;
+  }
+  to {
+    --built: 100%;
+    -webkit-text-stroke-width: 0;
+  }
+}

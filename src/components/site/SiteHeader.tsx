@@ -8,11 +8,12 @@ import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
 import { cn } from "@/lib/utils";
 import { MobileMenu } from "./MobileMenu";
-import { SEO_AUDIT_LINK, prefetchFor, sectionOf, type ShellChrome } from "./nav";
+import { SEO_AUDIT_LINK, menuSections, prefetchFor, sectionOf, type ShellChrome } from "./nav";
 import { useActiveSection } from "./useActiveSection";
 
 export function SiteHeader({ chrome }: { chrome: ShellChrome }) {
-  const { sections: SECTION_LINKS, pricing: PRICING_LINK, login: LOGIN_LINK, contact: CONTACT_LINK } = chrome;
+  const { pricing: PRICING_LINK, login: LOGIN_LINK, contact: CONTACT_LINK } = chrome;
+  const SECTION_LINKS = menuSections(chrome);
   const SECTION_IDS = SECTION_LINKS.map(sectionOf);
   const NAV_LINKS = [...SECTION_LINKS, SEO_AUDIT_LINK, PRICING_LINK];
   /** Links that are pages, not anchors: Insights, the SEO audit and Pricing. */

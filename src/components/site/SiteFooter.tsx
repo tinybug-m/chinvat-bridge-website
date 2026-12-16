@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Lockup } from "@/components/brand/Lockup";
 import { Container } from "@/components/system/Container";
 import { COMPANY_LINKEDIN_URL } from "@/lib/constants";
-import { SEO_AUDIT_LINK, prefetchFor, type ShellChrome, type SiteLink } from "./nav";
+import { ABOUT_LINK, SEO_AUDIT_LINK, prefetchFor, type ShellChrome, type SiteLink } from "./nav";
 
 const CASE_STUDIES_LINK: SiteLink = { label: "Case studies", href: "/work" };
 
@@ -13,8 +13,8 @@ const CASE_STUDIES_LINK: SiteLink = { label: "Case studies", href: "/work" };
 const columnsFor = (chrome: ShellChrome): { title: string; links: SiteLink[]; className: string }[] => [
   {
     title: chrome.footer.columnTitles.explore,
-    // Case studies are code-owned pages (app/(pages)/work), so their link is code too.
-    links: [...chrome.sections, CASE_STUDIES_LINK, { label: chrome.footer.contactLinkLabel, href: chrome.contact.href }],
+    // Case studies and About are code-owned pages (app/(pages)/work, app/(pages)/about), so their links are code too.
+    links: [...chrome.sections, CASE_STUDIES_LINK, ABOUT_LINK, { label: chrome.footer.contactLinkLabel, href: chrome.contact.href }],
     className: "row-span-2 sm:row-span-1",
   },
   // The free SEO audit is a code-owned page (app/(pages)/tools/seo-audit), so its link is code too.

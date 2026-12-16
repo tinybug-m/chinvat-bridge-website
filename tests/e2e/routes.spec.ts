@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Routes still in the old design must keep working while the homepage changes.
 const PAGES = [
+  "/about",
   "/pricing",
   "/services/seo",
   "/services/ai-integration",
@@ -67,6 +68,7 @@ test.describe("routes", () => {
 
   // Each inner page describes itself in social cards, not the homepage it would otherwise inherit.
   for (const [path, title] of [
+    ["/about", "About us: the people behind the work"],
     ["/insights", "Insights: AI, Automation, Software & SEO for SMEs"],
     ["/pricing", "SEO Packages & Pricing"],
     ["/services/seo", "SEO Services for Small Businesses"],
