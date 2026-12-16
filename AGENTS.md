@@ -23,6 +23,7 @@ Supabase (Postgres + auth), Stripe subscriptions, three.js. pnpm. Deployed on Ve
 |---|---|
 | Dev server | `pnpm dev` |
 | Lint / types | `pnpm lint`, `pnpm typecheck` |
+| Types, lint and unit tests together | `pnpm check` |
 | Unit tests | `pnpm test:unit` (`tests/unit/*.test.mjs`, Node's test runner) |
 | E2E tests | `pnpm test:e2e`: needs a server already running, started with `pnpm dev:e2e` or `pnpm build && pnpm start:e2e` (these never send real email; plain `pnpm start` loads `.env.local` and the contact tests would email the business inbox); `BASE_URL` overrides |
 | Screenshots | `pnpm shoot --out <dir> /` (see `scripts/qa/shoot.mjs` for flags) |
@@ -30,6 +31,15 @@ Supabase (Postgres + auth), Stripe subscriptions, three.js. pnpm. Deployed on Ve
 E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`, `method`, …) plus
 `routes`, `shell`, `service-pages`, `insights`, and `portal` (needs a local Supabase stack; see
 `docs/PORTAL.md`). `tests/db/portal-rls.test.mjs` checks the portal's RLS against the same local stack.
+
+## How much to test
+
+The owner wants commits and pushes to be quick. Don't run more than this unless asked:
+
+- **Commit**: `pnpm typecheck` and `pnpm lint`.
+- **Push**: `pnpm check`, `pnpm build`, and only the e2e spec for what changed, on one size
+  (`pnpm test:e2e tests/e2e/<section>.spec.ts --project=desktop`; add `--project=mobile` for layout changes).
+- **Full e2e suite** (about 8 minutes): only for changes to the shell, sign-in, payments or the contact form.
 
 ## Where things live
 
