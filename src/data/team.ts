@@ -41,7 +41,7 @@ export const TEAM: TeamMember[] = [
     name: "Alireza Keivanimehr",
     job: "AI, and being found in AI answers",
     role: "Chief AI Officer",
-    note: "PhD student at Ulster University, researching AI that helps protect financial markets from fraud and money laundering.",
+    note: "PhD student at Ulster University.",
     profile: { label: "LinkedIn", href: "https://www.linkedin.com/in/ali-reza-keivanimehr-7ba049191/" },
     affiliation: "Ulster University",
   },
