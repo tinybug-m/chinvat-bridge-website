@@ -41,6 +41,14 @@ The owner wants commits and pushes to be quick. Don't run more than this unless 
   (`pnpm test:e2e tests/e2e/<section>.spec.ts --project=desktop`; add `--project=mobile` for layout changes).
 - **Full e2e suite** (about 8 minutes): only for changes to the shell, sign-in, payments or the contact form.
 
+## Before you start: are you on the live version?
+
+The live site is `origin/main` (Vercel deploys every push to it), and several sessions may work at once. Run
+`git fetch && git status -sb` first. If the folder is behind `origin/main`, update it before editing anything.
+Start work that needs its own folder from `origin/main` (`git worktree add -b <branch> ../<folder> origin/main`),
+push it to `main` when it is finished, then remove the folder and update the main one
+(`chinvat-bridge-website`, on `main`). Work left uncommitted, or on a local branch, is invisible to everyone else.
+
 ## Where things live
 
 - **Routes** (`src/app`): `(site)` holds the homepage and the dev-only studies; `(pages)` holds every
