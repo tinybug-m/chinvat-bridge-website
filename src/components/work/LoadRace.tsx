@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Phone } from "./Phone";
 import type { Shot } from "@/data/case-studies";
+import styles from "./case-film.module.css";
 
 /*
  * The measured load times, replayed in real time: two phones start blank together and each homepage
@@ -33,33 +34,31 @@ export function LoadRace({ before, after, seconds }: { before: Shot; after: Shot
     { name: "New homepage", shot: after, at: seconds.after },
   ];
   return (
-    <div className="grid items-center gap-y-12 lg:grid-cols-12 lg:gap-x-6">
-      <div className="lg:col-span-5">
-        <h2 className="font-display text-title font-medium text-balance">Wait for it.</h2>
-        <p className="mt-5 max-w-measure text-lede text-pretty">
-          This is how long each homepage took to show its main content on a phone. Play it and feel the difference.
-        </p>
-        <button type="button" onClick={start} disabled={elapsed !== null} className="mt-8 cursor-pointer rounded-full bg-(--fill) px-7 py-3.5 text-body font-medium text-(--on-fill) transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-50">
+    <>
+      <div>
+        <h2 className={styles.heading}>Wait for it.</h2>
+        <p className={styles.body}>This is how long each homepage took to show its main content on a phone. Play it and feel the difference.</p>
+        <button type="button" onClick={start} disabled={elapsed !== null} className={styles.play}>
           {elapsed === null ? "Load both pages" : "Loading…"}
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-5 sm:gap-10 lg:col-span-6 lg:col-start-7">
+      <div className={styles.lanes}>
         {lanes.map(({ name, shot, at }) => {
           const shown = elapsed === null || elapsed >= at;
           return (
-            <figure key={name}>
-              <Phone bar="#ffffff" light={false} className="relative w-full">
-                <div className="absolute inset-0 bg-white" />
-                <Image src={shot.src} alt={shot.alt} fill sizes="(min-width: 1024px) 300px, 44vw" className={shown ? "object-cover object-top" : "object-cover object-top opacity-0"} />
-              </Phone>
-              <figcaption className="mt-5">
-                <span className="block font-display text-title leading-none font-medium tabular-nums">{(shown ? at : elapsed!).toFixed(1)} s</span>
-                <span className="mt-2 block text-small opacity-80">{name}</span>
+            <figure key={name} className={styles.lane}>
+              <figcaption>
+                <span>{name}</span>
+                <strong>{(shown ? at : elapsed!).toFixed(1)} s</strong>
               </figcaption>
+              <Phone bar="#ffffff" light={false} className={styles.racer}>
+                <div className="absolute inset-0 bg-white" />
+                <Image src={shot.src} alt={shot.alt} fill sizes="280px" className={shown ? "object-cover object-top" : "object-cover object-top opacity-0"} />
+              </Phone>
             </figure>
           );
         })}
       </div>
-    </div>
+    </>
   );
 }

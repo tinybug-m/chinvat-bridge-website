@@ -7,6 +7,13 @@
   --fill: var(--light);
   --on-fill: color-mix(in oklab, var(--ground), black 45%);
   --shade: rgb(0 0 0 / 0.68);
+  /* Type: name > h2 > statement > h3 > lede > body > small. Everything below the opening uses these. */
+  --h2: clamp(2rem, 1.35rem + 2.2vw, 3.25rem); /* 32 -> 52 */
+  --statement: clamp(1.5rem, 1.1rem + 1.6vw, 2.5rem); /* 24 -> 40 */
+  /* What a section can use of the window, under the header and inside its own padding. */
+  --room: calc(100svh - 4rem - 2 * var(--pad));
+  --pad: clamp(3.5rem, min(7vw, 9svh), 6.5rem);
+  --edge: color-mix(in oklab, var(--text) 18%, transparent);
   position: relative;
   background: var(--base);
   color: var(--text);
@@ -25,7 +32,7 @@
   --text: color-mix(in oklab, var(--ground), black 30%);
   --fill: var(--ground);
   --on-fill: var(--light);
-  --shade: color-mix(in oklab, var(--ground) 55%, transparent);
+  --shade: color-mix(in oklab, var(--ground) 38%, transparent);
 }
 
 .opening {
@@ -92,64 +99,134 @@
   }
 }
 
-.story {
-  max-width: 78rem;
+/* Every section sits on the page's own grid: the same left edge, the same padding. */
+.story,
+.race,
+.weight,
+.closeup,
+.notes,
+.credits {
+  width: 100%;
+  max-width: var(--container-page);
   margin-inline: auto;
-  padding: clamp(7rem, 22svh, 14rem) var(--spacing-gutter);
+  padding: var(--pad) var(--spacing-gutter);
+}
+
+.story p {
+  max-width: 34ch;
   font-family: var(--font-brand), sans-serif;
-  font-size: clamp(1.9rem, 4.1vw, 4rem);
+  font-size: var(--statement);
   font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: -0.028em;
+  line-height: 1.22;
+  letter-spacing: -0.018em;
   text-wrap: pretty;
 }
 
 .heading {
   font-family: var(--font-brand), sans-serif;
-  font-size: clamp(2.1rem, 3.9vw, 3.9rem);
+  font-size: var(--h2);
   font-weight: 550;
-  line-height: 0.98;
-  letter-spacing: -0.035em;
+  line-height: 1.05;
+  letter-spacing: -0.028em;
   text-wrap: balance;
 }
 
 .body {
-  max-width: 32ch;
-  margin-top: 1.5rem;
+  max-width: 40ch;
+  margin-top: 1.25rem;
   font-size: var(--text-lede);
-  line-height: 1.45;
-  opacity: 0.86;
+  line-height: 1.5;
+  opacity: 0.88;
   text-wrap: pretty;
 }
 
-.race,
-.weight {
-  max-width: var(--container-page);
-  margin-inline: auto;
-  padding: clamp(4rem, 12svh, 8rem) var(--spacing-gutter);
+/* The load times: the seconds stand above the phones, and both always fit in the window. */
+.race {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
+}
+
+.play {
+  min-height: 3rem;
+  margin-top: 2rem;
+  padding: 0.75rem 1.75rem;
+  cursor: pointer;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--on-fill);
+  font-weight: 550;
+  transition: opacity 200ms;
+}
+
+.play:hover {
+  opacity: 0.9;
+}
+
+.play:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+
+.play:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.lanes {
+  display: flex;
+  justify-content: center;
+  gap: clamp(1.5rem, 5vw, 5rem);
+}
+
+.lane figcaption {
+  margin-bottom: 1.25rem;
+}
+
+.lane figcaption strong {
+  display: block;
+  font-family: var(--font-brand), sans-serif;
+  font-size: var(--h2);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.028em;
+}
+
+.lane figcaption span {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: var(--text-small);
+  line-height: 1.4;
+  opacity: 0.8;
+}
+
+/* A phone in normal flow, sized by height so it can never outgrow the window. */
+.racer {
+  position: relative;
+  height: clamp(15rem, 38svh, 22rem);
 }
 
 .weight {
   display: grid;
-  gap: 4rem;
+  gap: 2.5rem;
   align-items: center;
 }
 
 .squares {
   position: relative;
-  width: 100%;
-  max-width: 40rem;
+  width: min(100%, 18rem);
   aspect-ratio: 1;
   background: var(--block);
-  font-size: var(--text-title);
+  font-size: var(--text-heading);
   font-weight: 550;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 .old {
   position: absolute;
-  top: 1.25rem;
-  left: 1.5rem;
+  top: 1rem;
+  left: 1.15rem;
   line-height: 1;
 }
 
@@ -165,29 +242,35 @@
 .newLabel {
   position: absolute;
   right: 21%;
-  bottom: 0.75rem;
-  font-size: var(--text-heading);
+  bottom: 0.7rem;
+  font-size: var(--text-subheading);
   line-height: 1;
 }
 
 .scores {
   width: 100%;
-  margin-top: 2.5rem;
+  margin-top: 2rem;
   text-align: right;
+  font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
 }
 
 .scores caption {
-  padding-bottom: 1rem;
+  padding-bottom: 0.5rem;
   text-align: left;
   font-size: var(--text-small);
   opacity: 0.8;
 }
 
 .scores thead th {
+  padding-bottom: 0.35rem;
   font-size: var(--text-small);
   font-weight: 400;
   opacity: 0.8;
+}
+
+.scores tbody tr {
+  border-top: 1px solid var(--edge);
 }
 
 .scores tbody th {
@@ -196,10 +279,11 @@
 }
 
 .scores tbody td {
-  width: 5.5rem;
-  padding-block: 0.35rem;
-  font-size: var(--text-heading);
-  opacity: 0.65;
+  width: 4.5rem;
+  padding-block: 0.45rem;
+  font-size: var(--text-subheading);
+  line-height: 1.3;
+  opacity: 0.75;
 }
 
 .scores tbody td:last-child {
@@ -208,51 +292,37 @@
 }
 
 .note {
-  max-width: 52ch;
-  margin-top: 1.5rem;
+  max-width: 60ch;
+  margin-top: 1rem;
   font-size: var(--text-small);
   line-height: 1.5;
-  opacity: 0.75;
+  opacity: 0.8;
 }
 
-/* Close-ups: a part of the design as a large plate, angled away from its caption. */
+/* Close-ups: a part of the design as an angled plate, whole, beside its caption. */
 .closeup {
-  --turn: -20deg;
-  --roll: 2deg;
-  position: relative;
-  display: flex;
-  min-height: 100svh;
-  align-items: flex-end;
-  overflow-x: clip;
+  --turn: -11deg;
+  --roll: 1deg;
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
   perspective: 2200px;
-  background: radial-gradient(55% 60% at 70% 45%, var(--lamp), transparent 75%);
 }
 
 .closeup[data-side="left"] {
-  --turn: 20deg;
-  --roll: -2deg;
-  justify-content: flex-end;
-  background: radial-gradient(55% 60% at 30% 45%, var(--lamp), transparent 75%);
+  --turn: 11deg;
+  --roll: -1deg;
 }
 
 .plate {
-  position: absolute;
-  top: 50%;
-  left: 36%;
-  width: 78vw;
+  position: relative;
+  width: 100%;
   overflow: hidden;
-  border-radius: 12px;
-  transform: translateY(-50%) rotateY(var(--turn)) rotateX(6deg) rotateZ(var(--roll));
-  transform-origin: 0 50%;
+  border-radius: 10px;
+  transform: rotateY(var(--turn)) rotateX(3deg) rotateZ(var(--roll));
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.14),
-    0 90px 120px -20px var(--shade);
-}
-
-.closeup[data-side="left"] .plate {
-  right: 36%;
-  left: auto;
-  transform-origin: 100% 50%;
+    0 0 0 1px var(--edge),
+    0 50px 70px -24px var(--shade);
 }
 
 .shot {
@@ -260,135 +330,152 @@
   object-position: top;
 }
 
-.caption {
-  position: relative;
-  width: 34vw;
-  padding: 0 0 clamp(3rem, 11svh, 7rem) max(var(--spacing-gutter), calc((100vw - var(--container-page)) / 2 + var(--spacing-gutter)));
-}
-
-.closeup[data-side="left"] .caption {
-  padding-right: max(var(--spacing-gutter), calc((100vw - var(--container-page)) / 2 + var(--spacing-gutter)));
-  padding-left: 0;
-}
-
 .phones {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(1rem, 4vw, 4.5rem);
+  gap: clamp(1.25rem, 4vw, 4rem);
   overflow: hidden;
-  padding-block: clamp(6rem, 18svh, 11rem);
-  background: radial-gradient(45% 60% at 50% 50%, var(--lamp), transparent 78%);
+  padding-block: calc(var(--pad) + 2rem);
 }
 
 .handset {
-  width: clamp(11rem, 21vw, 20rem);
-  flex: none;
   position: relative;
-  box-shadow: 0 60px 80px -20px var(--shade);
+  height: clamp(20rem, 62svh, 36rem);
+  flex: none;
+  box-shadow: 0 40px 56px -20px var(--shade);
 }
 
 .handset:nth-child(1) {
-  translate: 0 4rem;
+  translate: 0 2rem;
 }
 
 .handset:nth-child(3) {
-  translate: 0 -4rem;
+  translate: 0 -2rem;
+}
+
+/* The notes and credits are one run of text: a hairline opens each part. */
+.notes,
+.credits {
+  position: relative;
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+}
+
+.notes::before,
+.credits::before {
+  position: absolute;
+  top: 0;
+  right: var(--spacing-gutter);
+  left: var(--spacing-gutter);
+  height: 1px;
+  background: var(--edge);
+  content: "";
 }
 
 .notes {
   display: grid;
-  max-width: var(--container-page);
-  gap: 2.5rem;
-  margin-inline: auto;
-  padding: clamp(3rem, 8svh, 5.5rem) var(--spacing-gutter);
+  gap: 2rem;
 }
 
 .notes ul {
   display: grid;
-  gap: 2.25rem 3rem;
+  gap: 2rem 3rem;
   list-style: none;
 }
 
 .notes h3 {
   font-size: var(--text-subheading);
   font-weight: 550;
+  line-height: 1.3;
 }
 
 .notes li p {
-  max-width: 44ch;
+  max-width: 46ch;
   margin-top: 0.5rem;
-  line-height: 1.55;
-  opacity: 0.85;
+  font-size: var(--text-body);
+  line-height: 1.6;
+  opacity: 0.88;
 }
 
-@media (min-width: 1024px) {
-  .notes {
-    grid-template-columns: 4fr 8fr;
+.credits {
+  display: grid;
+  gap: 1.5rem 3rem;
+  padding-bottom: var(--pad);
+}
+
+.credits dt {
+  font-size: var(--text-small);
+  opacity: 0.8;
+}
+
+.credits dd {
+  max-width: 30ch;
+  margin: 0.25rem 0 0;
+  font-size: var(--text-body);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+@media (min-width: 640px) {
+  .race {
+    grid-template-columns: 1fr auto;
+  }
+  .weight {
+    grid-template-columns: 2fr 3fr;
+  }
+  /* All three phones whole, however narrow the window. */
+  .handset {
+    height: min(62svh, 36rem, 54vw);
   }
   .notes ul {
     grid-template-columns: 1fr 1fr;
   }
-}
-
-/* Credits, set the way a film sets them: role against name, about a centre line. */
-.credits {
-  display: grid;
-  gap: 0.9rem;
-  padding: clamp(5rem, 16svh, 10rem) var(--spacing-gutter);
-  font-size: var(--text-lede);
-}
-
-.credits > div {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-}
-
-.credits dt {
-  text-align: right;
-  opacity: 0.7;
-}
-
-.credits dd {
-  max-width: 26ch;
-  margin: 0;
-  text-wrap: balance;
+  .credits {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 @media (min-width: 1024px) {
+  .race {
+    grid-template-columns: 5fr 7fr;
+  }
+  .racer {
+    height: clamp(18rem, calc(var(--room) - 7rem), 36rem);
+  }
   .weight {
-    grid-template-columns: 1fr 1fr;
-    gap: 8vw;
+    grid-template-columns: 5fr 6fr;
+    justify-content: space-between;
+    gap: 6vw;
   }
-}
-
-@media (max-width: 1023px) {
-  .closeup,
+  .squares {
+    width: min(100%, var(--room), 34rem);
+    font-size: var(--h2);
+  }
+  .old {
+    top: 1.5rem;
+    left: 1.6rem;
+  }
+  .newLabel {
+    bottom: 1rem;
+    font-size: var(--text-heading);
+  }
+  .closeup {
+    grid-template-columns: 4fr 8fr;
+    gap: 5vw;
+  }
   .closeup[data-side="left"] {
-    display: block;
-    min-height: 0;
-    padding: 4rem 0 5rem;
+    grid-template-columns: 8fr 4fr;
   }
-  .plate,
-  .closeup[data-side="left"] .plate {
-    position: relative;
-    top: auto;
-    right: auto;
-    left: 7%;
-    width: 128vw;
-    transform: rotateY(-14deg) rotateX(5deg) rotateZ(1.5deg);
-    transform-origin: 0 50%;
+  /* In the source the plate comes first; on the right-hand ones the caption is read first. */
+  .closeup[data-side="right"] .plate {
+    order: 2;
   }
-  .closeup[data-side="left"] .plate {
-    left: -35%;
-    transform: rotateY(14deg) rotateX(5deg) rotateZ(-1.5deg);
-    transform-origin: 100% 50%;
+  .notes {
+    grid-template-columns: 4fr 8fr;
+    gap: 3rem;
   }
-  .caption,
-  .closeup[data-side="left"] .caption {
-    width: auto;
-    padding: 3.5rem var(--spacing-gutter) 0;
+  .credits {
+    grid-template-columns: 4fr 4fr 4fr;
   }
 }
 
@@ -408,6 +495,6 @@
 
 @keyframes plate {
   from {
-    transform: translateY(-38%) rotateY(calc(var(--turn) * 2.3)) rotateX(16deg) rotateZ(calc(var(--roll) * 3));
+    transform: translateY(8%) rotateY(calc(var(--turn) * 2.6)) rotateX(12deg) rotateZ(calc(var(--roll) * 3));
   }
 }

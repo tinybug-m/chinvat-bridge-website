@@ -3,6 +3,7 @@ import { CASE_STUDIES, type CaseStudy } from "@/data/case-studies";
 import { Devices, Scene } from "./WorkFilm";
 import { Phone } from "./Phone";
 import { LoadRace } from "./LoadRace";
+import { SiteTint } from "./SiteTint";
 import { PROJECT_LOOKS, groundOf, shortName, statusOf } from "./looks";
 import film from "./film.module.css";
 import styles from "./case-film.module.css";
@@ -25,6 +26,7 @@ export function CaseFilm({ study }: { study: CaseStudy }) {
 
   return (
     <div className={styles.page} style={groundOf(study)}>
+      <SiteTint study={study} />
       <div className={styles.run}>
         <header data-scene className={`${film.scene} ${styles.opening}`}>
           <Devices study={study} eager />
@@ -41,7 +43,9 @@ export function CaseFilm({ study }: { study: CaseStudy }) {
         </header>
       </div>
 
-      <p className={styles.story}>{look.story}</p>
+      <div className={styles.story}>
+        <p>{look.story}</p>
+      </div>
 
       {study.measures && study.before ? (
         <>
@@ -86,9 +90,9 @@ export function CaseFilm({ study }: { study: CaseStudy }) {
       {look.details.map((d, i) => (
         <section key={d.src} className={styles.closeup} data-side={i % 2 ? "left" : "right"}>
           <div className={styles.plate} style={{ aspectRatio: `${d.width} / ${d.height}` }}>
-            <Image src={d.src} alt={d.alt} fill sizes="(min-width: 1024px) 78vw, 130vw" className={styles.shot} />
+            <Image src={d.src} alt={d.alt} fill sizes="(min-width: 1440px) 900px, (min-width: 1024px) 62vw, 94vw" className={styles.shot} />
           </div>
-          <div className={styles.caption}>
+          <div>
             <h2 className={styles.heading}>{d.title}</h2>
             <p className={styles.body}>{d.body}</p>
           </div>
