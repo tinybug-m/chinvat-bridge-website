@@ -40,6 +40,26 @@ test.describe("site shell", () => {
     await expect(page.locator("#approach")).toBeInViewport();
   });
 
+  test("the theme follows the device until the visitor switches it, and the choice is remembered", async ({ page }) => {
+    const html = page.locator("html");
+    const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/pricing");
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    const night = await paper();
+    const toggle = page.getByRole("button", { name: "Switch between light and dark theme" });
+    await toggle.click();
+    await expect(html).toHaveAttribute("data-theme", "light");
+    expect(await paper()).not.toBe(night);
+    await page.reload();
+    await expect(html).toHaveAttribute("data-theme", "light");
+    // Back to the device's own theme: it follows the device again.
+    await toggle.click();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(html).toHaveAttribute("data-theme", "light");
+  });
+
   test("desktop header links reach every chapter", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "desktop only");
     await page.goto("/");

@@ -1,5 +1,5 @@
-/* `dark:` follows the device, like the tokens below. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* `dark:` follows <html data-theme> (components/site/theme.ts), like the tokens below. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
  * Design tokens for the new identity, measured from the owner's mark
@@ -91,13 +91,13 @@
 }
 
 /*
- * Dark theme: follows the device (prefers-color-scheme). The same tokens, re-mixed for a night ground:
+ * Dark theme: <html data-theme="dark">, the device's theme unless the visitor chose one (components/site/theme.ts). The same tokens, re-mixed for a night ground:
  * the mark's ink becomes the paper, and text-safe accents lighten to keep their contrast. Declaring
- * both schemes also stops Android in-app browsers (Telegram, Instagram) darkening the page by guesswork.
+ * both schemes (the layout's viewport) also stops Android in-app browsers (Telegram, Instagram) darkening the page by guesswork.
  * Unlayered, so these win over Tailwind's @theme layer. Contrast notes are against dark paper.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: only light;
 
   /* The brand's own colours, the same in both themes: for pictures (plan plates) that keep their palette. */
   --brand-ink: #0b1a26;
@@ -107,37 +107,42 @@
   --brand-cobalt: #0b263c;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-paper: #0c141b;
-    --color-paper-raised: #121d26;
-    --color-haze: #18242e;
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-    --color-ink: #eef0ec; /* 16:1 */
-    --color-ink-soft: #c4ccd2; /* 11:1 */
-    --color-ink-muted: #95a2ab; /* 6.9:1 */
-    --color-line: #24323d;
-    --color-line-strong: #3a4955;
-    --color-control: #6e7d88; /* 4.1:1 */
+  --color-paper: #0c141b;
+  --color-paper-raised: #121d26;
+  --color-haze: #18242e;
 
-    --color-cobalt-700: #7cc0ea; /* 8.9:1 */
-    --color-cobalt-600: #69b3e0;
-    --color-azure-500: #56acdc;
-    --color-azure-400: #3d9fd3;
+  --color-ink: #eef0ec; /* 16:1 */
+  --color-ink-soft: #c4ccd2; /* 11:1 */
+  --color-ink-muted: #95a2ab; /* 6.9:1 */
+  --color-line: #24323d;
+  --color-line-strong: #3a4955;
+  --color-control: #6e7d88; /* 4.1:1 */
 
-    --color-saffron-800: #e8bd75;
-    --color-saffron-700: #ddb067;
+  --color-cobalt-700: #7cc0ea; /* 8.9:1 */
+  --color-cobalt-600: #69b3e0;
+  --color-azure-500: #56acdc;
+  --color-azure-400: #3d9fd3;
 
-    --color-signal-error: #f2867a;
-    --color-signal-success: #6fcf9f;
-  }
+  --color-saffron-800: #e8bd75;
+  --color-saffron-700: #ddb067;
 
-  /* A panel that is ink in the light theme (ink ground, paper text) stays a dark panel: raised, not inverted. */
-  .panel-inverse {
-    --color-ink: #1a2731;
-    --color-paper: #eef0ec;
-    box-shadow: inset 0 0 0 1px var(--color-line-strong);
-  }
+  --color-signal-error: #f2867a;
+  --color-signal-success: #6fcf9f;
+}
+
+/* A panel that is ink in the light theme (ink ground, paper text) stays a dark panel: raised, not inverted. */
+:root[data-theme="dark"] .panel-inverse {
+  --color-ink: #1a2731;
+  --color-paper: #eef0ec;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+
+/* The dog's ink drawings (navy on clear): light lines on the night ground. */
+:root[data-theme="dark"] .ink-still {
+  filter: invert(1) hue-rotate(180deg);
 }
 
 /* Durations are plain variables: Tailwind has no duration namespace. */

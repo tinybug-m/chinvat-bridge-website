@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ShellChrome } from "./nav";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
+import { ThemeToggle } from "./ThemeToggle";
 
 /** The skip link, header, main and footer, from content passed in (server and client trees alike). */
 export function SiteShellView({ chrome, children }: { chrome: ShellChrome; children: ReactNode }) {
@@ -14,6 +15,7 @@ export function SiteShellView({ chrome, children }: { chrome: ShellChrome; child
         Skip to content
       </a>
       <SiteHeader chrome={chrome} />
+      <ThemeToggle />
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         {children}
       </main>

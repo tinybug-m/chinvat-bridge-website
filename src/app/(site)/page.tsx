@@ -4,7 +4,8 @@ import { HomeSections } from "@/components/home/HomeSections";
 import { HomeContact } from "@/components/windy-pop/variants/contact/HomeContact";
 import { OpenHero } from "@/components/windy-pop/variants/open/OpenHero";
 import { PupHome } from "@/components/windy-pop/variants/open/PupHome";
-import { LookToggle } from "@/components/windy-pop/LookToggle";
+import { WindyPopSkin } from "@/components/windy-pop/WindyPopStage";
+import { DEFAULT_LOOK } from "@/components/windy-pop/looks";
 import { getPage, getSiteChrome } from "@/lib/content/read";
 import { isChatAvailable } from "@/lib/windy-pop/availability";
 
@@ -30,13 +31,13 @@ export default async function Home() {
   if (hero?.type !== "hero") notFound();
   const { titleLines, lede, primaryCta, secondaryCta } = hero;
   return (
-    <LookToggle>
+    <WindyPopSkin skin={DEFAULT_LOOK}>
       <PupHome chat={isChatAvailable()}>
         <HomeSections
           hero={<OpenHero content={{ eyebrow: chrome.settings.eyebrow, titleLines, lede, primaryCta, secondaryCta }} />}
           contact={<HomeContact />}
         />
       </PupHome>
-    </LookToggle>
+    </WindyPopSkin>
   );
 }

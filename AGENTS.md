@@ -37,7 +37,9 @@ E2E specs mirror the site: one per homepage section (`hero`, `services`, `work`,
   other page. Both groups apply the same fonts. Handlers: `api/webhooks/stripe`, `auth/callback`,
   `auth/checkout-login`. `src/proxy.ts` is Next 16's middleware (session refresh only).
 - **Homepage**: `src/app/(site)/page.tsx` composes `components/home/<section>/` with the Windy Pup hero and
-  contact section (`windy-pop/variants/{open,contact}/`), the hologram look by default (`windy-pop/LookToggle.tsx`).
+  contact section (`windy-pop/variants/{open,contact}/`), in the hologram look (`DEFAULT_LOOK` in `windy-pop/looks.ts`).
+- **Theme**: `<html data-theme>` set by `components/site/theme.ts` (the device's theme, or the visitor's choice from
+  the `ThemeToggle` pill under the header); dark tokens in `styles/tokens.css`. Style with the tokens or `dark:`, never `prefers-color-scheme`.
 - **Copy and content**: `src/data/` (`services.ts` for homepage plates; `service-pages.ts` for the AI,
   automation and software pages; `seo-service.ts` for `/services/seo`), `src/lib/constants.ts` (name,
   titles, canonical URL, email), `src/lib/legal.ts`. Articles come from the editorial backend's

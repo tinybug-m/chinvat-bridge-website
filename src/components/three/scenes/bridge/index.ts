@@ -1,3 +1,4 @@
+import { THEME_EVENT } from "@/components/site/theme";
 import {
   BoxGeometry,
   DirectionalLight,
@@ -155,6 +156,11 @@ export function createScene(context: SceneContext): SceneInstance {
   );
   glow.renderOrder = -1;
   scene.add(glow);
+  // Daylight behind the bridge on paper; on the night ground the same light is a muddy panel, so only a trace of it.
+  const lightGlow = () => {
+    glow.material.opacity = document.documentElement.dataset.theme === "dark" ? 0.22 : 1;
+  };
+  lightGlow();
 
   // --- Framing ---------------------------------------------------------------
   const span = deckEnd + 2 * P.plinthLength + 1.1;
@@ -272,7 +278,15 @@ export function createScene(context: SceneContext): SceneInstance {
     return false;
   }
 
-  return { scene, camera, resize, update };
+  // The visitor can switch the theme while the bridge is on screen.
+  function onTheme() {
+    (scene.fog as Fog | null)?.color.set(groundColour());
+    lightGlow();
+    context.invalidate();
+  }
+  window.addEventListener(THEME_EVENT, onTheme);
+
+  return { scene, camera, resize, update, dispose: () => window.removeEventListener(THEME_EVENT, onTheme) };
 }
 
 const bridgeScene: SceneModule = { createScene };

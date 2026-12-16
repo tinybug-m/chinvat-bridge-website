@@ -3,7 +3,7 @@
 //   public/windy-pop/duo/stand-colour.webp  the same pose in colour (built)
 // Both on transparency (the hero dog stands on the page), framed like duo.module.css .windowPoster, so they sit exactly where the live dog stands.
 //
-// In the homepage's look (LookToggle DEFAULT_LOOK) unless --look says otherwise. Uses the GPU (EGL).
+// In the homepage's look (DEFAULT_LOOK in looks.ts) unless --look says otherwise. Uses the GPU (EGL).
 //
 // node scripts/windy-pop/capture-stills.mjs [--base http://localhost:3000] [--h 350] [--look hologram]
 import { chromium } from "@playwright/test";

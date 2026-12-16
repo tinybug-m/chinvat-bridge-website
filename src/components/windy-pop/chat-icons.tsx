@@ -59,16 +59,24 @@ export const Ticks = ({ double }: { double: boolean }) => (
   </svg>
 );
 
-/** Windy Pup's face, drawn in points and lines like the dog itself: a mesh head, drop ears, a saffron nose. "ink" is the paper version: navy lines with azure and saffron. */
+const MARK_INK = "[--line:#0b1a26] [--ear:#be8c3f] [--node:#1c8ec3]";
+const MARK_LIGHT = "[--line:#8fe3fa] [--ear:#ebc26b] [--node:#8fe3fa]";
+const MARK_INK_DARK = "dark:[--line:#0b1a26] dark:[--ear:#be8c3f] dark:[--node:#1c8ec3]";
+const MARK_LIGHT_DARK = "dark:[--line:#8fe3fa] dark:[--ear:#ebc26b] dark:[--node:#8fe3fa]";
+
+/**
+ * Windy Pup's face, drawn in points and lines like the dog itself: a mesh head, drop ears, a saffron nose.
+ * "ink" goes on a paper ground, "light" on an ink one; in the dark theme those grounds swap, and so do the colours.
+ */
 export function WindyMark({ size = 36, tone = "light" }: { size?: number; tone?: "light" | "ink" }) {
   const ink = tone === "ink";
-  const line = ink ? "#0b1a26" : "#8fe3fa";
-  const ear = ink ? "#be8c3f" : "#ebc26b";
-  const eye = ink ? "#0b1a26" : "#eaf8fd";
-  const nose = ink ? "#be8c3f" : "#ebc26b";
-  const node = ink ? "#1c8ec3" : "#8fe3fa";
+  const line = "var(--line)";
+  const ear = "var(--ear)";
+  const eye = "var(--line)";
+  const nose = "var(--ear)";
+  const node = "var(--node)";
   return (
-    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true" focusable={false}>
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true" focusable={false} className={ink ? `${MARK_INK} ${MARK_LIGHT_DARK}` : `${MARK_LIGHT} ${MARK_INK_DARK}`}>
       <g stroke={line} strokeWidth={ink ? 1.1 : 1} strokeLinejoin="round" strokeLinecap="round">
         <path d="M18 7.5 26 10.5 28.5 19 25.5 26.5 18 30 10.5 26.5 7.5 19 10 10.5Z" />
         <path d="M18 7.5V15M10 10.5l4.5 5.5M26 10.5 21.5 16M7.5 19l7-3M28.5 19l-7-3M14.5 16h7M14.5 16 18 22.5 21.5 16M18 22.5v7.5M10.5 26.5 18 22.5l7.5 4" strokeOpacity="0.55" />

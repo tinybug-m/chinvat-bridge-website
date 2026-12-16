@@ -5,6 +5,7 @@ import { Analytics } from "@/components/site/Analytics";
 import { JourneyRecorder } from "@/components/site/JourneyRecorder";
 import { SiteLoader } from "@/components/site/loader/SiteLoader";
 import { LOADER_RUNTIME } from "@/components/site/loader/loader-runtime";
+import { THEME_RUNTIME } from "@/components/site/theme";
 import { LoaderGate } from "@/components/site/loader/LoaderGate";
 import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
@@ -12,7 +13,7 @@ import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, COMPANY_LINKEDIN_URL, COMPANY_PROFI
 import { getSiteChrome } from "@/lib/content/read";
 
 /**
- * Light and dark themes, following the device (dark tokens in styles/tokens.css). Declaring dark
+ * Light and dark themes: the device's, or the visitor's choice (components/site/theme.ts; dark tokens in styles/tokens.css). Declaring dark
  * support also stops Android in-app browsers (Telegram, Instagram) darkening the page by guesswork.
  */
 export const viewport: Viewport = { colorScheme: "light dark" };
@@ -99,10 +100,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en-GB"
       data-scroll-behavior="smooth"
       className="h-full scroll-smooth antialiased"
-      // The reveal runtime adds a class before React hydrates.
+      // The theme and reveal runtimes mark <html> before React hydrates.
       suppressHydrationWarning
     >
       <head>
+        {/* First, before first paint: light or dark. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_RUNTIME }} />
         <script dangerouslySetInnerHTML={{ __html: REVEAL_RUNTIME }} />
         {/* Before first paint: whether this page view opens with the loader (SiteLoader). */}
         <script dangerouslySetInnerHTML={{ __html: LOADER_RUNTIME }} />

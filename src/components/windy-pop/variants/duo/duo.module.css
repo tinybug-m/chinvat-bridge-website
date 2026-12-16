@@ -511,6 +511,24 @@
   pointer-events: auto;
 }
 
+/* On phones there is no room left of the mouth without covering the face: it sits above the head, its tail down. */
+@media (max-width: 39.99rem) {
+  .bubble {
+    top: calc(var(--my) - min(24.5vw, 6.25rem));
+    right: auto;
+    left: calc(var(--mx) - 5.5rem);
+    transform-origin: 50% 100%;
+  }
+
+  .bubble::after {
+    top: auto;
+    bottom: -0.36rem;
+    right: 50%;
+    border-width: 0 1px 1px 0;
+    translate: 50% 0;
+  }
+}
+
 .bubble:focus-visible {
   background: var(--color-ink);
   color: var(--color-paper);

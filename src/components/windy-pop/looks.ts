@@ -1,6 +1,6 @@
 /*
- * Windy Pup's looks ("skins"): scene input `skin`, read once. The homepage shows the hologram by default
- * and offers the original (LookToggle). A look compiles the dog's shaders with `#define LOOK n`; without
+ * Windy Pup's looks ("skins"): scene input `skin`, read once. The homepage shows the hologram
+ * (DEFAULT_LOOK). A look compiles the dog's shaders with `#define LOOK n`; without
  * it (the original dog) none of this is in the shaders, which compile exactly as before.
  *
  * Only the colour side changes: the built light and its dark glass. The ink drawing outside the colour
@@ -12,6 +12,7 @@
 
 export const LOOKS = { classic: 0, hologram: 1 } as const;
 export type Look = keyof typeof LOOKS;
+export const DEFAULT_LOOK: Look = "hologram";
 
 /* Shared by every LOOK shader: the screen, the varying that carries the colour side's brightness, a hash. */
 const BASE = /* glsl */ `

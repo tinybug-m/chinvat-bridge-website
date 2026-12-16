@@ -39,7 +39,7 @@
 }
 
 /* Dark theme: night bubbles, like the messengers people already know. */
-@media (prefers-color-scheme: dark) {
+:global(:where([data-theme="dark"])) {
   .root {
     --accent: #7cc0ea;
     --edge: #24323d;

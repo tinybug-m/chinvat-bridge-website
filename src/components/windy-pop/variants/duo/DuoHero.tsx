@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ButtonLink } from "@/components/system/Button";
 import { Container } from "@/components/system/Container";
-import { LookToggleButton } from "../../LookToggle";
 import { DuoChat } from "./DuoChat";
 import { useDuo, type DogOut } from "./DuoHome";
 import { useStore } from "./store";
@@ -44,7 +43,6 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
 
   return (
     <section ref={register("hero")} data-hero aria-labelledby="hero-title" className={styles.hero} data-chat={heroChat || undefined}>
-      <LookToggleButton />
       <Container className={styles.heroContainer}>
         <div className={styles.heroGrid}>
           <div className={styles.heroHead} inert={heroChat || undefined}>
@@ -121,7 +119,7 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
              */}
             <span className={styles.drawn} aria-hidden="true" data-pup-target="">
               {/* eslint-disable-next-line @next/next/no-img-element -- a still sized by CSS, needed before hydration */}
-              <img className={styles.drawnStill} src="/windy-pop/duo/stand-ink.webp" width={945} height={683} alt="" fetchPriority="high" decoding="async" />
+              <img className={`${styles.drawnStill} ink-still`} src="/windy-pop/duo/stand-ink.webp" width={945} height={683} alt="" fetchPriority="high" decoding="async" />
               <span className={styles.drawnClip}>
                 <span className={styles.drawnInner}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- as above */}

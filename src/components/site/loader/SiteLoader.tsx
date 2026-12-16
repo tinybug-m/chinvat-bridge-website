@@ -29,7 +29,7 @@ export function SiteLoader() {
           <span className="site-loader-pup-ground" />
           <span className="site-loader-pup-drawing">
             {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still in a static overlay */}
-            <img src="/windy-pop/duo/stand-ink.webp" width={945} height={683} alt="" loading="lazy" decoding="async" />
+            <img className="ink-still" src="/windy-pop/duo/stand-ink.webp" width={945} height={683} alt="" loading="lazy" decoding="async" />
             <span className="site-loader-pup-built">
               <span className="site-loader-pup-clip">
                 <span className="site-loader-pup-inner">

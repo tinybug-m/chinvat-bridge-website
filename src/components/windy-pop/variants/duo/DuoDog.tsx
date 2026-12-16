@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { WindyPopStage } from "@/components/windy-pop/WindyPopStage";
+import { useDarkTheme } from "@/components/site/useDarkTheme";
 import type { StageState } from "@/components/three/core/types";
 import { HERO_SPOT, useDuo, type DogFrame, type DogMind, type DogOut, type Spot } from "./DuoHome";
 import type { Place } from "./compat";
@@ -71,7 +72,7 @@ function useSize(el: HTMLElement | null) {
  *              edge once the hero has gone and walks back out when the hero or contact returns.
  * Hero and contact stages cover their section and pass the frame as the duo window: the dog walks in
  * from beyond the right edge in ink and turns to colour as it crosses into the frame. The corner is
- * in colour throughout.
+ * in colour throughout, and so is every dog in the dark theme, where navy ink would not show.
  */
 export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage: it reports the page's stage state, as the hero's does. */ solo?: boolean }) {
   const duo = useDuo();
@@ -81,6 +82,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const size = useSize(el);
   const active = spot === where;
+  const dark = useDarkTheme();
   // Hero and contact: the stage covers the whole section; the frame (window or slot) is where the dog
   // stands and where it is in colour. Outside it, it is drawn in ink.
   const [frameEl, setFrameEl] = useState<HTMLElement | null>(null);
@@ -186,6 +188,9 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
     return () => root.removeAttribute("data-pup-live");
   }, [pup, live]);
 
+  // In the dark theme the colour window is far wider than the stage: the walk in starts beyond its edge.
+  const colour = dark && size ? { x: -size.w, y: -size.h, width: size.w * 3, height: size.h * 3 } : tint;
+
   let place: Place | undefined;
   let heading = f.heading;
   let sit = f.sit;
@@ -236,7 +241,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
         eager={where === "hero"}
         pace={where === "hero" ? 1.7 : 1}
         palette="duo"
-        window={where === "corner" || !tint ? undefined : tint}
+        window={where === "corner" || !colour ? undefined : colour}
         place={place}
         heading={heading}
         sit={sit}
@@ -348,7 +353,7 @@ function CornerHit({ fallback, show, panel, layerH }: { fallback: boolean; show:
         >
           {fallback ? (
             // eslint-disable-next-line @next/next/no-img-element -- only without WebGL: the dog as a still
-            <img className={styles.hitPoster} src="/windy-pop/duo/ink.webp" width={814} height={614} alt="" decoding="async" />
+            <img className={`${styles.hitPoster} ink-still`} src="/windy-pop/duo/ink.webp" width={814} height={614} alt="" decoding="async" />
           ) : null}
           {!panel ? (
             <span className={styles.badge} data-open={hello || undefined} aria-hidden="true">
