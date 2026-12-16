@@ -2,18 +2,27 @@
   position: relative;
 }
 
+/* The project's colour (--ground, --light from looks.ts) as a night set. case-film.module.css has the day one. */
 .scene {
+  --base: color-mix(in oklab, var(--ground), black 34%);
+  --far: var(--ground);
+  --lamp: color-mix(in oklab, var(--ground), white 26%);
+  --block: color-mix(in oklab, var(--ground), white 12%);
+  --text: var(--light);
+  --fill: var(--light);
+  --on-fill: color-mix(in oklab, var(--ground), black 45%);
+  --shade: rgb(0 0 0 / 0.68);
   position: sticky;
   top: 0;
   height: 100svh;
   min-height: 40rem;
   overflow: hidden;
   isolation: isolate;
-  color: var(--light);
+  color: var(--text);
   /* One lamp behind the screen, falling off into the project's colour in shadow. */
   background:
-    radial-gradient(60% 75% at 68% 42%, color-mix(in oklab, var(--ground), white 30%), transparent 75%),
-    linear-gradient(100deg, color-mix(in oklab, var(--ground), black 34%), var(--ground));
+    radial-gradient(60% 75% at 68% 42%, var(--lamp), transparent 75%),
+    linear-gradient(100deg, var(--base), var(--far));
 }
 
 .set {
@@ -37,7 +46,7 @@
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.16),
     -1px 1px 0 6px rgb(0 0 0 / 0.55),
-    -50px 90px 120px -20px rgb(0 0 0 / 0.7);
+    -50px 90px 120px -20px var(--shade);
 }
 
 .phone {
@@ -46,7 +55,7 @@
   left: 55%;
   height: min(64svh, 40rem);
   transform: rotateY(-14deg) rotateX(5deg) rotateZ(3deg);
-  box-shadow: -40px 60px 80px -10px rgb(0 0 0 / 0.75);
+  box-shadow: -40px 60px 80px -10px var(--shade);
 }
 
 .video,
@@ -93,8 +102,8 @@
   margin-top: 2.25rem;
   padding: 0.9rem 1.75rem;
   border-radius: 999px;
-  background: var(--light);
-  color: color-mix(in oklab, var(--ground), black 45%);
+  background: var(--fill);
+  color: var(--on-fill);
   font-weight: 550;
   transition: scale 200ms var(--ease-out-quart);
 }
@@ -104,7 +113,7 @@
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--light);
+  outline: 2px solid var(--text);
   outline-offset: 4px;
 }
 
@@ -160,7 +169,7 @@
     inset: auto 0 0;
     width: auto;
     padding: 9rem var(--spacing-gutter) 2rem;
-    background: linear-gradient(transparent, color-mix(in oklab, var(--ground), black 34%) 38%);
+    background: linear-gradient(transparent, var(--base) 38%);
   }
   .name {
     font-size: clamp(2.75rem, 12.5vw, 6rem);

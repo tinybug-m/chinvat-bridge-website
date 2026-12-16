@@ -1,9 +1,31 @@
 .page {
-  --deep: color-mix(in oklab, var(--ground), black 34%);
-  --lamp: color-mix(in oklab, var(--ground), white 22%);
+  --base: color-mix(in oklab, var(--ground), black 34%);
+  --far: var(--ground);
+  --lamp: color-mix(in oklab, var(--ground), white 26%);
+  --block: color-mix(in oklab, var(--ground), white 12%);
+  --text: var(--light);
+  --fill: var(--light);
+  --on-fill: color-mix(in oklab, var(--ground), black 45%);
+  --shade: rgb(0 0 0 / 0.68);
   position: relative;
-  background: var(--deep);
-  color: var(--light);
+  background: var(--base);
+  color: var(--text);
+}
+
+/*
+ * In the light theme a project's page is a pale tint of its own colour: the same mix for every project,
+ * so each keeps its hue and all are equally light. Text is the colour itself, darkened; buttons wear it whole.
+ */
+:global(:root:not([data-theme="dark"])) .page,
+:global(:root:not([data-theme="dark"])) .page :global([data-scene]) {
+  --base: color-mix(in oklab, var(--ground) 14%, white);
+  --far: color-mix(in oklab, var(--ground) 30%, white);
+  --lamp: color-mix(in oklab, var(--ground) 3%, white);
+  --block: color-mix(in oklab, var(--ground) 30%, white);
+  --text: color-mix(in oklab, var(--ground), black 30%);
+  --fill: var(--ground);
+  --on-fill: var(--light);
+  --shade: color-mix(in oklab, var(--ground) 55%, transparent);
 }
 
 .opening {
@@ -49,7 +71,7 @@
   from {
     transform: translate3d(34vw, 3svh, 0) rotateY(-24deg) rotateX(7deg) rotateZ(2deg) scale(0.78);
     border-radius: 14px;
-    box-shadow: -50px 90px 120px -20px rgb(0 0 0 / 0.7);
+    box-shadow: -50px 90px 120px -20px var(--shade);
   }
 }
 
@@ -118,7 +140,7 @@
   width: 100%;
   max-width: 40rem;
   aspect-ratio: 1;
-  background: color-mix(in oklab, var(--ground), white 12%);
+  background: var(--block);
   font-size: var(--text-title);
   font-weight: 550;
   letter-spacing: -0.03em;
@@ -137,7 +159,7 @@
   bottom: 0;
   width: 18%;
   aspect-ratio: 1;
-  background: var(--light);
+  background: var(--fill);
 }
 
 .newLabel {
@@ -224,7 +246,7 @@
   transform-origin: 0 50%;
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.14),
-    0 90px 120px -20px rgb(0 0 0 / 0.65);
+    0 90px 120px -20px var(--shade);
 }
 
 .closeup[data-side="left"] .plate {
@@ -263,7 +285,7 @@
   width: clamp(11rem, 21vw, 20rem);
   flex: none;
   position: relative;
-  box-shadow: 0 60px 80px -20px rgb(0 0 0 / 0.65);
+  box-shadow: 0 60px 80px -20px var(--shade);
 }
 
 .handset:nth-child(1) {

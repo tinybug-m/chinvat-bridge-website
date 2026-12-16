@@ -26,7 +26,7 @@ export function CaseFilm({ study }: { study: CaseStudy }) {
   return (
     <div className={styles.page} style={groundOf(study)}>
       <div className={styles.run}>
-        <header className={`${film.scene} ${styles.opening}`}>
+        <header data-scene className={`${film.scene} ${styles.opening}`}>
           <Devices study={study} eager />
           <div className={`${film.words} ${styles.title}`}>
             <h1 className={film.name}>{shortName(study)}</h1>
@@ -57,7 +57,7 @@ export function CaseFilm({ study }: { study: CaseStudy }) {
             </div>
             <div>
               <h2 className={styles.heading}>Thirty times lighter</h2>
-              <p className={styles.body}>The large square is what the old homepage sent to a phone. The bright one is the new homepage, at the same scale.</p>
+              <p className={styles.body}>The large square is what the old homepage sent to a phone. The small one is the new homepage, at the same scale.</p>
               <table className={styles.scores}>
                 <caption>Google Lighthouse scores, out of 100</caption>
                 <thead>

@@ -39,7 +39,7 @@ export function LoadRace({ before, after, seconds }: { before: Shot; after: Shot
         <p className="mt-5 max-w-measure text-lede text-pretty">
           This is how long each homepage took to show its main content on a phone. Play it and feel the difference.
         </p>
-        <button type="button" onClick={start} disabled={elapsed !== null} className="mt-8 cursor-pointer rounded-full bg-(--light) px-7 py-3.5 text-body font-medium text-(--deep) transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-50">
+        <button type="button" onClick={start} disabled={elapsed !== null} className="mt-8 cursor-pointer rounded-full bg-(--fill) px-7 py-3.5 text-body font-medium text-(--on-fill) transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-50">
           {elapsed === null ? "Load both pages" : "Loading…"}
         </button>
       </div>

@@ -79,7 +79,7 @@ export function Devices({ study, eager }: { study: CaseStudy; eager?: boolean })
 
 export function Scene({ study, action = "View project" }: { study: CaseStudy; action?: string }) {
   return (
-    <article className={styles.scene} style={groundOf(study)}>
+    <article data-scene className={styles.scene} style={groundOf(study)}>
       <Devices study={study} />
       <div className={styles.words}>
         <h3 className={styles.name}>{shortName(study)}</h3>
