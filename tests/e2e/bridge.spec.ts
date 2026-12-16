@@ -20,7 +20,8 @@ async function placeStage(page: Page, share: number) {
 
 test.describe("approach (bridge)", () => {
   test("keyboard moves the seam and updates the pair line", async ({ page }) => {
-    await page.goto("/");
+    // Software WebGL falls back to the stills unless asked for 3D (three/core/quality.ts).
+    await page.goto("/?quality=low");
     await placeStage(page, 0.5);
     const thumb = slider(page);
     await thumb.focus();
@@ -71,7 +72,8 @@ test.describe("approach (bridge)", () => {
   });
 
   test("no horizontal overflow and a 44px seam handle", async ({ page }) => {
-    await page.goto("/");
+    // Software WebGL falls back to the stills unless asked for 3D (three/core/quality.ts).
+    await page.goto("/?quality=low");
     await placeStage(page, 0.5);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
