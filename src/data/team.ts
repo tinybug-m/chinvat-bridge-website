@@ -21,14 +21,14 @@ export const TEAM: TeamMember[] = [
   {
     name: "Artin Khodarahmi",
     founder: true,
-    role: "Founder and Chief Executive Officer",
-    note: "Founded Chinvat Bridge and leads our marketing.",
+    role: "Co-founder and Chief Executive Officer",
+    note: "Started Chinvat Bridge with Arshia, and leads our marketing.",
     profile: { label: "LinkedIn", href: "https://www.linkedin.com/in/artin-khodarahmi-0937a0445/" },
   },
   {
     name: "Arshia Ranjbar",
     founder: true,
-    role: "Chief Technology Officer and co-founder",
+    role: "Co-founder and Chief Technology Officer",
     note: "Builds software, AI and automation, and signs the articles in Insights.",
     profile: { label: "LinkedIn", href: "https://www.linkedin.com/in/aliranjbardev/" },
   },
