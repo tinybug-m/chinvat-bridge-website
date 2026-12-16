@@ -9,7 +9,8 @@ import { THEME_RUNTIME } from "@/components/site/theme";
 import { LoaderGate } from "@/components/site/loader/LoaderGate";
 import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
-import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, COMPANY_LINKEDIN_URL, COMPANY_PROFILE_URLS, GA_MEASUREMENT_ID, SITE_URL } from "@/lib/constants";
+import { COMPANY_LINKEDIN_URL, COMPANY_PROFILE_URLS, GA_MEASUREMENT_ID, SITE_URL } from "@/lib/constants";
+import { TEAM } from "@/data/team";
 import { getSiteChrome } from "@/lib/content/read";
 import { archivo, martianMono } from "@/styles/fonts";
 
@@ -79,7 +80,11 @@ function siteJsonLd(settings: Awaited<ReturnType<typeof getSiteChrome>>["setting
         address: { "@type": "PostalAddress", addressLocality: "London", addressCountry: settings.organization.addressCountry },
         knowsAbout: settings.organization.knowsAbout,
         sameAs: [COMPANY_LINKEDIN_URL, ...COMPANY_PROFILE_URLS],
-        founder: { "@type": "Person", name: ARTICLE_AUTHOR, url: ARTICLE_AUTHOR_URL, sameAs: [ARTICLE_AUTHOR_URL] },
+        founder: TEAM.filter((person) => person.founder).map(({ name, profile }) => ({
+          "@type": "Person",
+          name,
+          ...(profile && { url: profile.href, sameAs: [profile.href] }),
+        })),
       },
       {
         "@type": "WebSite",

@@ -11,6 +11,8 @@ export interface TeamMember {
   note?: string;
   /** A public profile the person is happy to have linked. */
   profile?: { label: string; href: string };
+  /** Named as a founder in the site-wide Organization data (app/layout.tsx). */
+  founder?: boolean;
   /** Where they study, for the page's structured data. */
   affiliation?: string;
 }
@@ -18,12 +20,14 @@ export interface TeamMember {
 export const TEAM: TeamMember[] = [
   {
     name: "Artin Khodarahmi",
+    founder: true,
     role: "Founder and Chief Executive Officer",
     note: "Founded Chinvat Bridge and leads our marketing.",
     profile: { label: "LinkedIn", href: "https://www.linkedin.com/in/artin-khodarahmi-0937a0445/" },
   },
   {
     name: "Arshia Ranjbar",
+    founder: true,
     role: "Chief Technology Officer and co-founder",
     note: "Builds software, AI and automation, and signs the articles in Insights.",
     profile: { label: "LinkedIn", href: "https://www.linkedin.com/in/aliranjbardev/" },
