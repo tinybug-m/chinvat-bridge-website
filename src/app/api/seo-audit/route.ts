@@ -5,7 +5,8 @@ import { readBodyLimited } from "@/lib/read-body";
 import { PageSpeedUnavailable, runPageSpeed } from "@/lib/seo-audit/pagespeed";
 import { isTeamVisitor } from "@/lib/admin";
 import { finishAuditSubmission, startAuditSubmission, type AuditResult } from "@/lib/seo-audit/record";
-import { AuditError, runAudit, withPerformance } from "@/lib/seo-audit/run";
+import { withPerformance } from "@/lib/seo-audit/report";
+import { AuditError, runAudit } from "@/lib/seo-audit/run";
 import type { AuditEvent } from "@/lib/seo-audit/types";
 import { normaliseTarget } from "@/lib/seo-audit/url";
 

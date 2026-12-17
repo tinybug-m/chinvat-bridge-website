@@ -25,8 +25,14 @@ export interface Finding {
   fix?: string;
   /** How much the check counts within its category (1–10). */
   weight: number;
-  /** Stops the page appearing in search at all; caps the overall score. */
+  /** Confirmed to stop Google reading or indexing the page; caps the overall score. */
   critical?: boolean;
+  /**
+   * May keep the page out of Google's results, but we can't confirm that it does (a canonical naming
+   * another page, a robots.txt we couldn't read). Never caps the score; the report won't call the page
+   * "Good" or "Excellent" while one stands (verdict, lib/seo-audit/score.ts).
+   */
+  doubt?: boolean;
   /** Examples (URLs, tags, values), at most a handful. */
   evidence?: string[];
 }
@@ -88,10 +94,32 @@ export interface PerformanceReport {
   field: { scope: "url" | "origin"; overall: "good" | "average" | "poor" | null; metrics: Metric[] } | null;
   /** Lighthouse opportunities and diagnostics that failed, biggest first. */
   opportunities: { title: string; savings: string | null }[];
-  /** Lighthouse SEO audits this page fails (titles), e.g. tap targets or uncrawlable links. */
-  seoIssues?: string[];
+  /** Lighthouse SEO audits this page fails, e.g. uncrawlable links. */
+  seoIssues?: { id: string; title: string }[];
+  /**
+   * What Lighthouse says may keep the rendered page out of search (its is-crawlable audit), null when it
+   * found nothing. Absent when the audit didn't run or complete, which says nothing either way.
+   */
+  indexing?: RenderedIndexing | null;
   /** Lighthouse met bot protection instead of the page: no lab scores, only real visitors' data. */
   labBlocked?: boolean;
+}
+
+/** Lighthouse's is-crawlable audit on the rendered page, when it reports a restriction. */
+export interface RenderedIndexing {
+  /** The address of the page it ended on: a script can move the browser to another one. */
+  url: string | null;
+  /** The content of the robots or googlebot meta tags that block indexing once scripts have run. */
+  meta: { name: string; content: string }[];
+  /** Other restrictions it names: a header, a robots.txt line, or Googlebot being blocked alone. */
+  other: string[];
+}
+
+/** A cap that held the score down: its limit, why, and the titles of the findings that set it off. */
+export interface ScoreCap {
+  limit: number;
+  reason: string;
+  causes: string[];
 }
 
 /** Bot protection or a refusal answered instead of the page: what we saw, so the report can say so. */
@@ -126,12 +154,15 @@ export interface AuditReport {
   finalUrl: string;
   /** ISO time the audit ran. */
   auditedAt: string;
-  /** 0–100. When the page itself could not be read (blocked): a partial score once Google's speed data is in, else null. */
+  /**
+   * 0–100. When the page itself could not be read (blocked): a partial score once Google's speed data is
+   * in, else null. Null too when the address isn't a web page (a PDF, say).
+   */
   score: number | null;
   /** Set when bot protection or a refusal answered instead of the page. */
   blocked?: Blocked;
   /** Set when a cap held the score below what the categories average (lib/seo-audit/score.ts). */
-  capped?: { limit: number; reason: string };
+  capped?: ScoreCap;
   /** robots.txt permissions for search engines and AI assistants, for this page. */
   crawlers: CrawlerAccess[];
   categories: CategoryScore[];

@@ -61,6 +61,8 @@ export interface FetchResponse {
   url: string;
   status: number;
   headers: Record<string, string>;
+  /** Each X-Robots-Tag line as sent: joined, nothing says where one crawler's directives end (directives.ts). */
+  robotsHeaders: string[];
   body: Buffer;
   /** Body hit maxBytes and was cut short. */
   truncated: boolean;
@@ -148,6 +150,7 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
             url: url.href,
             status: response.statusCode ?? 0,
             headers,
+            robotsHeaders: response.headersDistinct["x-robots-tag"] ?? [],
             body: Buffer.concat(chunks),
             truncated,
             transferBytes,

@@ -1,4 +1,4 @@
-import type { CategoryKey, CategoryScore, Finding } from "./types";
+import type { AuditReport, CategoryKey, CategoryScore, Finding, ScoreCap } from "./types";
 
 /*
  * Scores: within a category each scored finding earns its weight in full (pass), half (warn) or not
@@ -6,7 +6,8 @@ import type { CategoryKey, CategoryScore, Finding } from "./types";
  * and checks we couldn't complete never move the score. The overall score weights the categories by
  * how much they matter for search; social sharing and AI assistants' access are reported but carry no
  * weight (sharing isn't search, and there is no defensible "AI visibility" number). A critical failure
- * (the page can't be indexed at all) caps the overall score at 40, however tidy the rest is.
+ * (confirmed: Google can't read or index the page) caps the overall score at 40, however tidy the rest is.
+ * What only may keep a page out (a doubt) never caps; it stops the label instead (verdict).
  *
  * Meeting the bare minimum earns nothing: answering 200, allowing indexing, letting Googlebot in and
  * using HTTPS are entry requirements every live site meets, so their passes carry no credit (failing
@@ -17,7 +18,8 @@ import type { CategoryKey, CategoryScore, Finding } from "./types";
  * problem and fewer than 6 things to improve; "Excellent" (95+) fewer than 3. A page that isn't set
  * up for phones (Google indexes the mobile version), a slow one, or one with several problems or a
  * long list of things to improve is held further down, however fast or tidy the rest is. The
- * report names the cap. A page we couldn't read (bot protection) gets only a partial score, and only
+ * report names the cap and the findings behind it. The lowest cap wins. Caps count separate faults: one
+ * fault seen by several checks counts once (SAME_FAULT). A page we couldn't read (bot protection) gets only a partial score, and only
  * when Google's speed data is in (partialScore); it can't rate "Good". The methodology page explains
  * each weight and cap.
  * Pure, so tests run it directly.
@@ -100,30 +102,70 @@ export function overallScore(categories: CategoryScore[], findings: Finding[]): 
   return cap ? Math.min(score, cap.limit) : score;
 }
 
-/** The lowest cap that applies to these findings, with the reason the report shows; null when none does. */
-export function scoreCap(findings: Finding[]): { limit: number; reason: string } | null {
-  const counted = findings.filter((f) => f.weight > 0 && isScored(f.category));
-  const problems = counted.filter((f) => f.severity === "fail").length;
-  const recommendations = counted.filter((f) => f.severity === "warn").length;
-  const caps: { limit: number; reason: string }[] = [];
-  if (findings.some((f) => f.critical && f.severity === "fail")) caps.push({ limit: CRITICAL_CAP, reason: "Search engines can't index the page as it stands, so nothing else counts for much until that is fixed." });
-  if (problems >= PROBLEMS_FOR_MANY) caps.push({ limit: MANY_PROBLEMS_CAP, reason: `${problems} confirmed problems: the score can't go above ${MANY_PROBLEMS_CAP} until some are fixed.` });
-  if (findings.some((f) => f.id === "viewport" && f.severity === "fail"))
-    caps.push({ limit: MOBILE_CAP, reason: `The page isn't set up for phones. Google indexes the mobile version of pages, so the score can't go above ${MOBILE_CAP} until it is.` });
-  if (findings.some((f) => SLOW_IDS.has(f.id) && f.severity === "fail")) caps.push({ limit: SLOW_CAP, reason: `The page is slow for visitors on phones, so the score can't go above ${SLOW_CAP}.` });
-  if (problems >= PROBLEMS_FOR_SEVERAL && problems < PROBLEMS_FOR_MANY)
-    caps.push({ limit: SEVERAL_ISSUES_CAP, reason: `${problems} confirmed problems: the score can't go above ${SEVERAL_ISSUES_CAP} until they are fixed.` });
-  if (findings.some((f) => f.id === "words" && f.severity === "warn" && f.weight > 0))
-    caps.push({ limit: SEVERAL_ISSUES_CAP, reason: `The page has almost no text, so search engines have little to understand it by: the score can't go above ${SEVERAL_ISSUES_CAP} until it says what you offer.` });
-  if (recommendations >= RECOMMENDATIONS_FOR_SEVERAL)
-    caps.push({ limit: SEVERAL_ISSUES_CAP, reason: `${recommendations} things to improve: the score can't go above ${SEVERAL_ISSUES_CAP} with that many basics missing.` });
+/**
+ * Findings that describe one fault from different sides, by the name they are counted under: a slow page
+ * shows up in the lab and in real visits, a wrong canonical in up to three checks, and a page without
+ * text in two. Each check keeps its own weight in the average (each is its own measurement), but the
+ * caps count faults, so one fault counts once.
+ */
+const SAME_FAULT: Record<string, string> = {
+  lighthouse: "speed",
+  cwv: "speed",
+  canonical: "canonical",
+  "canonical-https": "canonical",
+  "canonical-target": "canonical",
+  words: "text",
+  rendering: "text",
+};
+
+/** The separate faults behind the scored problems and recommendations; one that has both is a problem. */
+function faults(findings: Finding[]): { problems: Finding[][]; recommendations: Finding[][] } {
+  const groups = new Map<string, Finding[]>();
+  for (const f of findings) {
+    if (f.weight <= 0 || !isScored(f.category) || (f.severity !== "fail" && f.severity !== "warn")) continue;
+    const key = SAME_FAULT[f.id] ?? f.id;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  const all = [...groups.values()];
+  const isProblem = (group: Finding[]) => group.some((f) => f.severity === "fail");
+  return { problems: all.filter(isProblem).map((g) => g.filter((f) => f.severity === "fail")), recommendations: all.filter((g) => !isProblem(g)) };
+}
+
+/**
+ * The lowest cap that applies to these findings, with the reason and the findings behind it, both shown
+ * in the report; null when none does. Caps that tie are given together: fixing one would leave the other.
+ */
+export function scoreCap(findings: Finding[]): ScoreCap | null {
+  const { problems, recommendations } = faults(findings);
+  const caps: { limit: number; reason: string; causes: Finding[] }[] = [];
+  const cap = (limit: number, reason: string, causes: Finding[]) => caps.push({ limit, reason, causes });
+  const failing = (test: (f: Finding) => boolean) => findings.filter((f) => f.severity === "fail" && test(f));
+
+  const critical = failing((f) => Boolean(f.critical));
+  if (critical.length > 0) cap(CRITICAL_CAP, "Google can't read or index the page as it stands, so nothing else counts for much until that is fixed.", critical);
+  if (problems.length >= PROBLEMS_FOR_MANY) cap(MANY_PROBLEMS_CAP, `${problems.length} separate confirmed problems: the score can't go above ${MANY_PROBLEMS_CAP} until some are fixed.`, problems.flat());
+  const viewport = failing((f) => f.id === "viewport");
+  if (viewport.length > 0) cap(MOBILE_CAP, `The page isn't set up for phones. Google indexes the mobile version of pages, so the score can't go above ${MOBILE_CAP} until it is.`, viewport);
+  const slow = failing((f) => SLOW_IDS.has(f.id));
+  if (slow.length > 0) cap(SLOW_CAP, `The page is slow for visitors on phones, so the score can't go above ${SLOW_CAP}.`, slow);
+  if (problems.length >= PROBLEMS_FOR_SEVERAL && problems.length < PROBLEMS_FOR_MANY)
+    cap(SEVERAL_ISSUES_CAP, `${problems.length} separate confirmed problems: the score can't go above ${SEVERAL_ISSUES_CAP} with that many.`, problems.flat());
+  const noText = findings.filter((f) => f.id === "words" && f.severity === "warn" && f.weight > 0);
+  if (noText.length > 0)
+    cap(SEVERAL_ISSUES_CAP, `The page has almost no text, so search engines have little to understand it by: the score can't go above ${SEVERAL_ISSUES_CAP} until it says what you offer.`, noText);
+  if (recommendations.length >= RECOMMENDATIONS_FOR_SEVERAL)
+    cap(SEVERAL_ISSUES_CAP, `${recommendations.length} separate things to improve: the score can't go above ${SEVERAL_ISSUES_CAP} with that many basics missing.`, recommendations.flat());
   // "Good" means nothing confirmed wrong and only a few things to improve; "Excellent", almost nothing. An average alone forgives too much.
-  if (problems >= 1)
-    caps.push({ limit: NOT_GOOD_CAP, reason: problems === 1 ? "A confirmed problem: a page can't rate “Good” until it is fixed." : `${problems} confirmed problems: a page can't rate “Good” until they are fixed.` });
-  if (recommendations >= RECOMMENDATIONS_FOR_NOT_GOOD) caps.push({ limit: NOT_GOOD_CAP, reason: `${recommendations} things to improve: a page can't rate “Good” with that many.` });
-  if (recommendations >= RECOMMENDATIONS_FOR_NOT_EXCELLENT && recommendations < RECOMMENDATIONS_FOR_NOT_GOOD)
-    caps.push({ limit: NOT_EXCELLENT_CAP, reason: `${recommendations} things to improve: a page can't rate “Excellent” until they are done.` });
-  return caps.sort((a, b) => a.limit - b.limit)[0] ?? null;
+  if (problems.length >= 1)
+    cap(NOT_GOOD_CAP, problems.length === 1 ? "A confirmed problem: a page can't rate “Good” until it is fixed." : `${problems.length} separate confirmed problems: a page can't rate “Good” until they are fixed.`, problems.flat());
+  if (recommendations.length >= RECOMMENDATIONS_FOR_NOT_GOOD) cap(NOT_GOOD_CAP, `${recommendations.length} separate things to improve: a page can't rate “Good” with that many.`, recommendations.flat());
+  if (recommendations.length >= RECOMMENDATIONS_FOR_NOT_EXCELLENT && recommendations.length < RECOMMENDATIONS_FOR_NOT_GOOD)
+    cap(NOT_EXCELLENT_CAP, `${recommendations.length} separate things to improve: a page can't rate “Excellent” with that many.`, recommendations.flat());
+
+  if (caps.length === 0) return null;
+  const limit = Math.min(...caps.map((c) => c.limit));
+  const lowest = caps.filter((c) => c.limit === limit);
+  return { limit, reason: lowest.map((c) => c.reason).join(" "), causes: [...new Set(lowest.flatMap((c) => c.causes.map((f) => f.title)))] };
 }
 
 /** Highest partial score: checks made around a page we couldn't read never add up to "Good". */
@@ -134,12 +176,38 @@ export const PARTIAL_CAP = NOT_GOOD_CAP;
  * site-wide ones and Google's speed data. Null without speed data (a handful of site-wide checks is
  * too little to score), and never above PARTIAL_CAP.
  */
-export function partialScore(categories: CategoryScore[], findings: Finding[]): { score: number; capped?: { limit: number; reason: string } } | null {
+export function partialScore(categories: CategoryScore[], findings: Finding[]): { score: number; capped?: ScoreCap } | null {
   if (categories.find((c) => c.key === "performance")?.score == null) return null;
   const average = averageScore(categories);
-  const caps = [scoreCap(findings), { limit: PARTIAL_CAP, reason: "We couldn't read the page itself, so this covers speed and the site-wide checks only, and can't rate “Good”." }];
-  const cap = caps.filter((c): c is { limit: number; reason: string } => c !== null).sort((a, b) => a.limit - b.limit)[0];
+  const partial: ScoreCap = { limit: PARTIAL_CAP, reason: "We couldn't read the page itself, so this covers speed and the site-wide checks only, and can't rate “Good”.", causes: [] };
+  const found = scoreCap(findings);
+  const cap = found && found.limit <= partial.limit ? found : partial;
   return average > cap.limit ? { score: cap.limit, capped: cap } : { score: average };
+}
+
+/**
+ * What to call the report's result. The label goes with the number only when the checks behind it were
+ * made: a partial audit, one without speed, and a page that may be out of Google's results for a reason
+ * we couldn't confirm are never called "Good" or "Excellent". `firm` is false when the label is withheld,
+ * and `note` says why. A confirmed critical failure needs nothing else: it is "Poor" whatever is missing.
+ */
+export function verdict(report: Pick<AuditReport, "score" | "blocked" | "categories" | "findings">): { label: string; firm: boolean; note?: string } {
+  const { score, blocked, categories, findings } = report;
+  if (blocked) return { label: score === null ? "Partial check" : "Partial score", firm: false, note: "We couldn't read the page itself, so most checks were not made." };
+  if (score === null) return { label: "No score", firm: false };
+  if (findings.some((f) => f.critical && f.severity === "fail")) return { label: scoreLabel(score), firm: true };
+  if (categories.find((c) => c.key === "performance")?.score == null) return { label: "Incomplete · speed not measured", firm: false, note: "Speed is a quarter of the score and can cap it, so this number may be too generous." };
+  const doubts = findings.filter((f) => f.doubt && f.severity !== "pass");
+  if (score >= GOOD_MIN && doubts.length > 0)
+    return { label: "Indexing not confirmed", firm: false, note: `The checks we made came out well, but this may keep the page out of Google's results: ${listTitles(doubts.map((f) => f.title))}.` };
+  return { label: scoreLabel(score), firm: true };
+}
+
+/** Finding titles as one phrase: the first few, then how many more. */
+export function listTitles(titles: string[], most = 3): string {
+  const shown = titles.slice(0, most).map((t) => `“${t}”`);
+  const more = titles.length - shown.length;
+  return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : (shown[0] ?? "");
 }
 
 const SEVERITY_ORDER = { fail: 0, warn: 1, unverified: 2, info: 3, pass: 4 } as const;

@@ -95,7 +95,8 @@ push it to `main` when it is finished, then remove the folder and update the mai
 - **SEO audit tool** (`/tools/seo-audit`, method at `/tools/seo-audit/methodology`): pages in `app/(pages)/tools/seo-audit`,
   UI in `components/seo-audit/`, streaming API `api/seo-audit` (rate-limited per visitor and per audited host; one
   `[seo-audit] audit` log line per run), engine in `src/lib/seo-audit/` (`fetch.ts` refuses private addresses at
-  connect time; `checks.ts` holds every check; `score.ts` the weights; `challenge.ts` spots bot protection, which
+  connect time; `checks.ts` holds every check; `directives.ts` reads robots rules as Google does; `score.ts` the weights, caps and label;
+  `report.ts` the one scoring path, before and after PageSpeed; `challenge.ts` spots bot protection, which
   gets no score; `crawlers.ts` the AI crawlers; `schema-rules.ts` Google's rich-result requirements;
   `methodology.ts` documents every finding id, and a test fails when one is missing). Severity says certainty:
   fail = confirmed problem, warn = recommendation, info = note, unverified = couldn't check (never scored).

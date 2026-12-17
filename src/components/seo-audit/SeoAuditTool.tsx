@@ -30,7 +30,7 @@ const STAGES: { key: AuditStage; label: string }[] = [
 ];
 
 const SAVED_FOR_MS = 30 * 60 * 1000;
-const savedKey = (target: string) => `seo-audit:v1:${target.trim().toLowerCase()}`;
+const savedKey = (target: string) => `seo-audit:v2:${target.trim().toLowerCase()}`;
 type Saved = { at: number; report: AuditReport; performance: PerformanceState };
 
 function readSaved(target: string): Saved | null {

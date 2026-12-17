@@ -1,5 +1,6 @@
 import "server-only";
 import { lighthouseMetChallenge } from "./challenge";
+import { renderedIndexing } from "./directives";
 import type { Metric, PerformanceReport } from "./types";
 
 /*
@@ -37,7 +38,8 @@ interface LighthouseAudit {
   score?: number | null;
   displayValue?: string;
   scoreDisplayMode?: string;
-  details?: { type?: string; overallSavingsMs?: number; items?: { url?: string }[] };
+  details?: { type?: string; overallSavingsMs?: number; items?: { url?: string; source?: string | { type?: string; snippet?: string; url?: string } }[] };
+  warnings?: string[];
   /** Lighthouse 11+: estimated savings per metric, in ms (CLS unitless). */
   metricSavings?: Record<string, number>;
 }
@@ -49,6 +51,10 @@ interface PsiResponse {
   loadingExperience?: { id?: string; overall_category?: string; metrics?: Record<string, { percentile?: number; category?: string }>; origin_fallback?: boolean };
   originLoadingExperience?: PsiResponse["loadingExperience"];
   lighthouseResult?: {
+    mainDocumentUrl?: string;
+    finalDisplayedUrl?: string;
+    finalUrl?: string;
+    runtimeError?: { code?: string };
     categories?: Record<string, { score?: number | null; auditRefs?: { id: string; weight?: number }[] }>;
     audits?: Record<string, LighthouseAudit>;
   };
@@ -106,11 +112,13 @@ export async function runPageSpeed(url: string, signal?: AbortSignal): Promise<P
 
   const seoIssues = (lighthouse?.categories?.seo?.auditRefs ?? [])
     .filter((ref) => (ref.weight ?? 0) > 0 && audits[ref.id]?.score === 0)
-    .map((ref) => audits[ref.id]?.title ?? ref.id);
+    .map((ref) => ({ id: ref.id, title: audits[ref.id]?.title ?? ref.id }));
+  const indexing = renderedIndexing(lighthouse);
 
   return {
     strategy: "mobile",
     seoIssues,
+    ...(indexing !== undefined ? { indexing } : {}),
     scores: {
       performance: pct(lighthouse?.categories?.performance?.score),
       accessibility: pct(lighthouse?.categories?.accessibility?.score),

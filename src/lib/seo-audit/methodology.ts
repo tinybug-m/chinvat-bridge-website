@@ -26,7 +26,7 @@ export interface MethodSection {
 
 const GOOGLE = "https://developers.google.com/search/docs";
 
-export const METHOD_UPDATED = "2026-12-14";
+export const METHOD_UPDATED = "2026-12-17";
 
 export const METHOD_SECTIONS: MethodSection[] = [
   {
@@ -44,7 +44,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["status"],
         name: "HTTP status",
-        judged: "A problem when the page answers 4xx or 5xx: such pages are dropped from results. A critical problem, so the overall score is capped at 40.",
+        judged: "A critical problem when the page answers 4xx or 5xx (such pages are dropped from results) or 204 (no content to index), so the overall score is capped at 40. After a 5xx we ask a second time first. A 403, a 429, or a 503 that says when to come back isn't judged here: it may be aimed at our checker alone (see Bot protection).",
         source: { label: "Google: HTTP status codes and network errors", href: `${GOOGLE}/crawling-indexing/http-network-errors` },
       },
       {
@@ -56,20 +56,27 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["content-type"],
         name: "HTML page",
-        judged: "A critical problem when the address returns something other than HTML, since there is no page to read.",
+        judged: "When the address returns something other than HTML there is no page to judge, so the report gives no score. It isn't called a failure: Google indexes PDFs and some other files.",
       },
       {
-        ids: ["noindex", "nofollow"],
+        ids: ["noindex", "noindex-rendered", "nofollow"],
         name: "Robots meta tag and X-Robots-Tag",
         judged:
-          "noindex in a robots or googlebot meta tag, or in an X-Robots-Tag header for all crawlers or Googlebot, is a critical problem (the page can't appear in results). nofollow is a recommendation to check it is deliberate.",
+          "noindex in a robots or googlebot meta tag, or in an X-Robots-Tag header for all crawlers or Googlebot, is a critical problem (the page can't appear in results). In a header, a crawler's name covers every directive after it on that line, so “bingbot: nofollow, noindex” doesn't touch Google. We read the page as served, then use Google's PageSpeed test to look again once scripts have run: a noindex tag in the rendered page is a critical problem too. Anything else that test reports and we can't see ourselves (a header or rule sent only to it, or a different final address) is reported as not checked, and a test that didn't finish says nothing. nofollow is a recommendation to check it is deliberate.",
+        source: { label: "Google: robots meta tag specifications", href: `${GOOGLE}/crawling-indexing/robots-meta-tag` },
+      },
+      {
+        ids: ["unavailable-after"],
+        name: "Expiry date (unavailable_after)",
+        judged:
+          "In the same tags and header. A date that has passed is a critical problem: Google stops showing the page after it. A date still to come is a note. We read the formats Google names (ISO 8601, RFC 822, RFC 850); a date we can't read, or one so recent that it depends on a missing time or time zone, is a recommendation, never a confirmed failure. Google ignores the directive when its date isn't valid.",
         source: { label: "Google: robots meta tag specifications", href: `${GOOGLE}/crawling-indexing/robots-meta-tag` },
       },
       {
         ids: ["robots", "robots-bing"],
         name: "robots.txt",
         judged:
-          "Read as Google reads it (RFC 9309): the most specific user-agent group applies and the longest matching rule decides, Allow winning a tie. Blocking Googlebot from the page, or a robots.txt that answers 5xx, is a critical problem. A 4xx (other than 429) means no robots.txt, which Google treats as allowing everything. A challenge, refusal, rate limit or timeout is reported as not checked. Blocking Bingbot is a recommendation.",
+          "Read as Google reads it (RFC 9309): the most specific user-agent group applies and the longest matching rule decides, Allow winning a tie. Blocking Googlebot from the page is a critical problem. A robots.txt that answers 5xx is a problem but not a critical one: Google stops crawling at first, then goes by the last copy it read, and one answer can't tell us how long the fault has lasted. A 4xx (other than 429) means no robots.txt, which Google treats as allowing everything. A challenge, refusal, rate limit or timeout is reported as not checked. Blocking Bingbot is a recommendation.",
         source: { label: "Google: how Google interprets robots.txt", href: `${GOOGLE}/crawling-indexing/robots/robots_txt` },
       },
       {
@@ -96,7 +103,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
         ids: ["canonical", "canonical-https"],
         name: "Canonical URL",
         judged:
-          "From the link tag or the Link header. Conflicting canonicals are a problem (Google ignores them all). None, one pointing elsewhere, or one differing only by protocol, www or a trailing slash, is a recommendation. Tracking parameters (utm_*, gclid, fbclid, msclkid and similar) are ignored: a canonical that drops them is correct. Other query parameters count, because they may choose a different page.",
+          "From the link tag or the Link header. Conflicting canonicals are a problem (Google ignores them all). None, one pointing elsewhere, or one differing only by protocol, www or a trailing slash, is a recommendation. One pointing elsewhere is often deliberate, and Google treats it as a strong hint rather than an order, so it never caps the score; because Google may show the other page instead, the report doesn't call the page “Good” either. Tracking parameters (utm_*, gclid, fbclid, msclkid and similar) are ignored: a canonical that drops them is correct. Other query parameters count, because they may choose a different page.",
         source: { label: "Google: consolidate duplicate URLs", href: `${GOOGLE}/crawling-indexing/consolidate-duplicate-urls` },
       },
       {
@@ -120,7 +127,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["soft-404"],
         name: "Soft 404",
-        judged: "A recommendation, not scored, when a page answering 200 has a title or main heading saying it wasn't found (404, “page not found”) and under 400 words. An article about 404 errors can trip it, so it never moves the score.",
+        judged: "When a page answering 200 has a title or main heading saying it wasn't found (404, “page not found”) and under 400 words. The wording alone is a recommendation that never moves the score, since an article about 404 errors can trip it; the report withholds “Good” until it is cleared up. It is a critical problem only with proof: a made-up address on the site gets the same title and “not found” heading, and the site's other pages we read don't.",
         source: { label: "Google: soft 404 errors", href: `${GOOGLE}/crawling-indexing/http-network-errors#soft-404-errors` },
       },
       {
@@ -292,7 +299,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["lighthouse-seo"],
         name: "Lighthouse SEO checks",
-        judged: "From the same PageSpeed run: Lighthouse's SEO checks on the rendered page, listed by name when they fail. Under 50 is a problem; under 90, or any failed check, is a recommendation.",
+        judged: "From the same PageSpeed run: Lighthouse's SEO checks on the rendered page, listed by name when they fail. Under 50 is a problem; under 90, or any failed check, is a recommendation. Failed checks that repeat a finding of ours (a missing title, description or alt text, noindex) are left out, so one fault isn't counted twice.",
       },
       {
         ids: ["analytics"],
@@ -309,7 +316,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
       {
         ids: ["cwv"],
         name: "Core Web Vitals (real visitors)",
-        judged: "From the Chrome UX Report (28 days of real Chrome users, for the page or else the whole site): good passes, needs improvement is a recommendation, poor is a problem. Without enough traffic it is a note.",
+        judged: "From the Chrome UX Report (28 days of real Chrome users, for the page or else the whole site): good passes, needs improvement is a recommendation, poor is a problem. Without enough traffic it is a note; data without an overall rating is reported as not checked.",
         source: { label: "Google: Core Web Vitals and Search", href: `${GOOGLE}/appearance/core-web-vitals` },
       },
       {

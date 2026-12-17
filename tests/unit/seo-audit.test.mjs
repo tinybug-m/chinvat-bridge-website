@@ -241,7 +241,7 @@ test("PageSpeed: Lighthouse SEO failures are reported under Technical and replac
       lab: [],
       field: null,
       opportunities: [],
-      seoIssues: ["Links are not crawlable"],
+      seoIssues: [{ id: "crawlable-anchors", title: "Links are not crawlable" }],
     }),
   );
   assert.equal(findings["lighthouse-seo"].severity, "warn", "a failed check is a recommendation even at 92");

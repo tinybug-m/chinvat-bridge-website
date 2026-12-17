@@ -6,7 +6,7 @@ import { recordAudit } from "@/components/site/journey";
 import { ButtonLink } from "@/components/system/Button";
 import { Chevron, Fold } from "./Fold";
 import { cn } from "@/lib/utils";
-import { CATEGORIES, isScored, scoreLabel } from "@/lib/seo-audit/score";
+import { CATEGORIES, isScored, listTitles, verdict } from "@/lib/seo-audit/score";
 import type { AuditReport, CategoryKey, CrawlerAccess, Finding, Metric, PerformanceReport, Severity } from "@/lib/seo-audit/types";
 import { reportSummary } from "./summary";
 
@@ -63,16 +63,20 @@ function SectionTitle({ id, children, aside }: { id: string; children: React.Rea
   );
 }
 
+/** A problem or recommendation outside the score (sharing, AI access, advice) says so, so it can't seem to contradict it. */
+const isCounted = (f: Finding) => f.weight > 0 && isScored(f.category);
+
 function FindingRow({ finding }: { finding: Finding }) {
   const s = SEVERITY[finding.severity];
+  const label = (finding.severity === "fail" || finding.severity === "warn") && !isCounted(finding) ? `${s.label} · not scored` : s.label;
   return (
     <li className="border-t border-line">
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center gap-4 py-4 hover:text-cobalt-700 [&::-webkit-details-marker]:hidden">
           <span aria-hidden className={cn("size-2 shrink-0 rounded-full", s.mark)} />
           <span className="min-w-0 flex-1 text-body text-pretty text-ink">{finding.title}</span>
-          <span className={cn("hidden shrink-0 font-label text-label uppercase sm:inline", s.text)}>{s.label}</span>
-          <span className="sr-only sm:hidden">{s.label}</span>
+          <span className={cn("hidden shrink-0 font-label text-label uppercase sm:inline", s.text)}>{label}</span>
+          <span className="sr-only sm:hidden">{label}</span>
           <Chevron />
         </summary>
         <div className="max-w-measure pb-5 pl-6 text-small text-pretty">
@@ -312,7 +316,7 @@ function nextStep(report: AuditReport, issues: Finding[]): { title: string; body
     };
   }
   if (report.findings.some((f) => f.critical && f.severity === "fail")) {
-    return { title: "This page can't appear in search as it is", body: "We find what blocks it, fix it, and confirm it in Search Console.", secondary: seo };
+    return { title: "Google can't read or index this page as it is", body: "We find what blocks it, fix it, and confirm it in Search Console.", secondary: seo };
   }
   if (has("certificate", "fail")) {
     return { title: "Your security certificate is about to lapse", body: "When it does, browsers show visitors a full-page warning instead of your site. We renew it, find out why automatic renewal stopped, and make sure it can't happen again.", secondary: software };
@@ -335,6 +339,9 @@ function nextStep(report: AuditReport, issues: Finding[]): { title: string; body
   if (issues.length > 0) {
     return { title: "Want these fixed properly?", body: "We fix it across the whole site and measure the result.", secondary: seo };
   }
+  if (!verdict(report).firm) {
+    return { title: "Want the gaps checked properly?", body: "We found nothing to fix in what we could check. We look at the rest in Search Console, where Google says what it sees.", secondary: seo };
+  }
   return { title: "Ready for the next step?", body: "This page is in good shape. A full audit covers every page.", secondary: seo };
 }
 
@@ -343,35 +350,39 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
   const finalUrl = new URL(report.finalUrl);
   const host = finalUrl.hostname.replace(/^www\./, "");
   const issues = report.findings.filter((f) => f.severity === "fail" || f.severity === "warn");
-  // Everything that isn't something to fix: passed checks, notes and checks we couldn't complete.
+  const unverified = report.findings.filter((f) => f.severity === "unverified");
+  // Everything else: passed checks and notes.
   const rest = useMemo(() => {
     const map = new Map<CategoryKey, Finding[]>();
     for (const f of report.findings) {
-      if (f.severity === "fail" || f.severity === "warn") continue;
+      if (f.severity !== "pass" && f.severity !== "info") continue;
       map.set(f.category, [...(map.get(f.category) ?? []), f]);
     }
     return map;
   }, [report.findings]);
-  const counts = { fail: 0, warn: 0, pass: 0, unverified: 0 };
-  for (const f of report.findings) if (f.severity !== "info") counts[f.severity] += 1;
+  const count = (severity: Severity) => report.findings.filter((f) => f.severity === severity).length;
+  const counts = { fail: issues.filter((f) => f.severity === "fail" && isCounted(f)).length, warn: issues.filter((f) => f.severity === "warn" && isCounted(f)).length, pass: count("pass") };
+  const notScored = issues.filter((f) => !isCounted(f)).length;
   const step = nextStep(report, issues);
   const blocked = report.blocked;
   // The overall score waits for Google's speed test: speed is a quarter of it and can cap it, so a
   // number shown before then would be too generous.
   const pending = performance.status === "running";
   const score = pending ? null : report.score;
-  // Without Google's speed test the number leaves out a quarter of the score: shown, but never as a verdict.
-  const incomplete = !blocked && performance.status === "unavailable" && score !== null;
+  // "Good" and "Excellent" only when the checks behind them were made: otherwise the number shows without a verdict.
+  const result = verdict(report);
+  const incomplete = !blocked && score !== null && !result.firm;
   const who = blocked?.provider ? `${blocked.provider}’s bot protection` : "The site’s bot protection";
   // A blocked page shows only the categories something could be checked in.
   const shown = report.categories.filter((c) => isScored(c.key) && (!blocked || c.score !== null || (c.key === "performance" && pending)));
   const shade = (value: number | null) => (incomplete ? "text-ink-muted" : tone(value));
 
+  const problems = count("fail");
   // Held in memory for an enquiry sent from this tab (components/site/journey.ts); never stored or sent otherwise.
   useEffect(() => {
     if (pending) return;
-    recordAudit({ page: `${finalUrl.hostname}${finalUrl.pathname === "/" ? "" : finalUrl.pathname}`.slice(0, 200), score: report.score, problems: counts.fail });
-  }, [pending, report.score, counts.fail, finalUrl.hostname, finalUrl.pathname]);
+    recordAudit({ page: `${finalUrl.hostname}${finalUrl.pathname === "/" ? "" : finalUrl.pathname}`.slice(0, 200), score: report.score, problems });
+  }, [pending, report.score, problems, finalUrl.hostname, finalUrl.pathname]);
 
   const copy = async () => {
     try {
@@ -399,25 +410,31 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
           </div>
           <div className="min-w-0">
             <p className={cn("font-label text-label uppercase", shade(score))}>
-              {pending ? "Waiting for Google" : blocked ? (score === null ? "Partial check" : "Partial score") : score === null ? "No score" : incomplete ? "Incomplete · speed not measured" : scoreLabel(score)}
+              {pending ? "Waiting for Google" : result.label}
             </p>
             {!pending && score !== null && report.capped ? (
               <p className="mt-2 max-w-measure text-small text-pretty text-ink-soft">
-                Capped at {report.capped.limit}. {report.capped.reason}
+                <span className="font-medium text-ink">Capped at {report.capped.limit}.</span> {report.capped.reason}
+                {report.capped.causes.length > 0 ? ` Found: ${listTitles(report.capped.causes)}.` : ""}
               </p>
             ) : null}
+            {incomplete && result.note ? <p className="mt-2 max-w-measure text-small text-pretty text-ink-soft">{result.note}</p> : null}
             <h2 id="audit-result-title" className="mt-2 font-display text-heading font-medium break-words text-ink">
               {host}
             </h2>
             <p className="mt-3 text-small text-ink-soft">
               <span className="text-signal-error">{counts.fail} {counts.fail === 1 ? "problem" : "problems"}</span> · <span className="text-saffron-800">{counts.warn} to improve</span> · {counts.pass} passed
+              {notScored > 0 ? ` · ${notScored} more not scored` : ""}
+              {unverified.length > 0 ? ` · ${unverified.length} not checked` : ""}
             </p>
             <p className="mt-2 max-w-measure text-small text-pretty text-ink-muted">
               {blocked
                 ? blocked.kind === "unavailable"
                   ? "The server was too busy to show us the page, so this covers what we could check around it."
                   : `${who} kept our checker out of the page itself, so this covers what we could check around it${score === null && !pending ? "" : ", including Google’s speed data"}.`
-                : "Technical and on-page health of this page. Rankings also depend on your content, the sites linking to you and your competition, which no single-page audit can see."}
+                : report.score === null
+                  ? "This address isn’t an HTML page, so most checks don’t apply and a score would mean nothing."
+                  : "Technical and on-page health of this page. Rankings also depend on your content, the sites linking to you and your competition, which no single-page audit can see."}
             </p>
           </div>
         </div>
@@ -459,7 +476,7 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
             </ul>
           </>
         ) : (
-          <SectionTitle id="audit-priorities">Nothing to fix</SectionTitle>
+          <SectionTitle id="audit-priorities">{unverified.length > 0 ? "Nothing to fix in what we checked" : "Nothing to fix"}</SectionTitle>
         )}
       </section>
 
@@ -468,6 +485,19 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
           <SectionTitle id="audit-fixes">What to fix</SectionTitle>
           <ul className="mt-6 list-none border-b border-line">
             {issues.map((f) => (
+              <FindingRow key={f.id} finding={f} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* Kept apart from the problems: not finding out is not a fault */}
+      {unverified.length > 0 ? (
+        <section aria-labelledby="audit-unverified" className="mt-section">
+          <SectionTitle id="audit-unverified">What we couldn’t check</SectionTitle>
+          <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">These are not problems we found. They count neither for nor against the score.</p>
+          <ul className="mt-6 list-none border-b border-line">
+            {unverified.map((f) => (
               <FindingRow key={f.id} finding={f} />
             ))}
           </ul>

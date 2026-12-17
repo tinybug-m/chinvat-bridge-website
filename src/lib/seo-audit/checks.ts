@@ -1,4 +1,5 @@
 import { crawlerAccess } from "./crawlers";
+import { expiry, googleDirectives, keepsOut } from "./directives";
 import type { ParsedPage } from "./page";
 import { isAllowed, parseRobots, type Robots } from "./robots";
 import { RETIRED, richResultGaps } from "./schema-rules";
@@ -19,6 +20,8 @@ export interface FetchedPage {
   finalUrl: string;
   status: number;
   headers: Record<string, string>;
+  /** Each X-Robots-Tag line as sent (lib/seo-audit/fetch.ts). */
+  robotsHeaders?: string[];
   redirects: RedirectHop[];
   htmlBytes: number;
   transferBytes: number;
@@ -63,7 +66,7 @@ export interface SiteSignals {
   /** A few internal pages read in full, to compare titles and descriptions across the site. */
   pages?: SampledPage[];
   /** What a made-up address on the same site answers (null when bot protection answered). */
-  missingPage?: { url: string; status: number; finalUrl: string } | null;
+  missingPage?: { url: string; status: number; finalUrl: string; title?: string | null; h1?: string | null } | null;
   /** The canonical URL, when it names another page. */
   canonicalTarget?: { url: string; status: number | null; outcome: LinkOutcome; redirected: boolean; noindex: boolean } | null;
   ogImage?: { url: string; status: number | null; outcome: LinkOutcome; contentType: string | null } | null;
@@ -86,7 +89,24 @@ export interface SampledPage {
 }
 
 /** Findings made from PageSpeed Insights, replaced when its results arrive. */
-export const PSI_FINDING_IDS = new Set(["lighthouse", "cwv", "lighthouse-seo"]);
+export const PSI_FINDING_IDS = new Set(["lighthouse", "cwv", "lighthouse-seo", "noindex-rendered"]);
+
+/**
+ * Lighthouse SEO audits that repeat a check of ours, by the findings that cover them: one fault must not
+ * be reported, or counted, twice.
+ */
+const LIGHTHOUSE_COVERED: Record<string, string[]> = {
+  "is-crawlable": ["noindex", "noindex-rendered", "unavailable-after", "robots"],
+  "document-title": ["title"],
+  "meta-description": ["description"],
+  "http-status-code": ["status"],
+  "link-text": ["anchor-generic", "anchor-empty"],
+  "robots-txt": ["robots"],
+  "image-alt": ["alt"],
+  hreflang: ["hreflang"],
+  canonical: ["canonical", "canonical-target"],
+  viewport: ["viewport"],
+};
 
 /** Alt text that describes nothing: a word like "image", a number, or a file or camera name. */
 const POOR_ALT = /^(image|img|photo|picture|pic|graphic|logo|icon|banner|untitled|placeholder|\d+|.*\.(jpe?g|png|gif|webp|avif|svg)|(img|dsc|dscn|dcim|screenshot|screen shot|pxl|whatsapp image)[\s_-]?[\w\s-]*\d.*)$/i;
@@ -106,7 +126,7 @@ const pathOf = (u: string) => {
   }
 };
 
-type Push = (category: CategoryKey, id: string, severity: Severity, weight: number, title: string, detail: string, fix?: string, evidence?: string[], critical?: boolean) => void;
+type Push = (category: CategoryKey, id: string, severity: Severity, weight: number, title: string, detail: string, fix?: string, evidence?: string[], flag?: "critical" | "doubt") => void;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const take = <T,>(list: T[], n = 6) => list.slice(0, n);
@@ -153,24 +173,6 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const typesOf = (node: Record<string, unknown>) => (Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]]).filter((t): t is string => typeof t === "string");
 
-export function parseRobotsDirectives(values: string[]): Set<string> {
-  const set = new Set<string>();
-  for (const value of values) {
-    for (const part of value.toLowerCase().split(",")) {
-      // X-Robots-Tag may name an agent ("googlebot: noindex"); only general and Google ones count.
-      const [agentOrDirective, rest] = part.includes(":") && !/^\s*(max-|unavailable_after)/.test(part) ? part.split(/:([\s\S]*)/) : [null, part];
-      if (agentOrDirective && !/^\s*(googlebot|\*)\s*$/.test(agentOrDirective) && rest !== undefined) continue;
-      const directive = (rest ?? agentOrDirective ?? "").trim();
-      if (directive) set.add(directive);
-    }
-  }
-  if (set.has("none")) {
-    set.add("noindex");
-    set.add("nofollow");
-  }
-  return set;
-}
-
 /** Whether robots.txt was read: "none" when it answered 4xx (not 429), which Google treats as allowing everything. */
 export function robotsState(site: SiteSignals): "read" | "none" | "unknown" {
   const { status, text, blocked } = site.robots;
@@ -181,8 +183,8 @@ export function robotsState(site: SiteSignals): "read" | "none" | "unknown" {
 
 export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, site: SiteSignals): Finding[] {
   const findings: Finding[] = [];
-  const push: Push = (category, id, severity, weight, title, detail, fix, evidence, critical) =>
-    findings.push({ id, category, severity, weight, title, detail, ...(fix && severity !== "pass" ? { fix } : {}), ...(evidence?.length ? { evidence } : {}), ...(critical ? { critical } : {}) });
+  const push: Push = (category, id, severity, weight, title, detail, fix, evidence, flag) =>
+    findings.push({ id, category, severity, weight, title, detail, ...(fix && severity !== "pass" ? { fix } : {}), ...(evidence?.length ? { evidence } : {}), ...(flag ? { [flag]: true } : {}) });
 
   const url = new URL(fetched.finalUrl);
   const contentType = (fetched.headers["content-type"] ?? "").toLowerCase();
@@ -190,6 +192,8 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   /* ---------- Indexing ---------- */
 
   const blocked = fetched.blocked ?? null;
+  // 204 carries no content, so Google has nothing to process: not an answer with a page in it.
+  const answered = fetched.status >= 200 && fetched.status < 300 && fetched.status !== 204;
   if (blocked) {
     const who = blocked.provider ? `${blocked.provider}'s bot protection` : "The server";
     push(
@@ -210,7 +214,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       "Open Google Search Console's URL Inspection and run “Test live URL” to see the page as Googlebot gets it. In your protection service's settings, check which bots are allowed, including the AI crawlers you want to reach you.",
       blocked.evidence,
     );
-  } else if (fetched.status >= 200 && fetched.status < 300) {
+  } else if (answered) {
     push("indexing", "status", "pass", 10, `The page answers ${fetched.status} OK`, "Search engines can fetch it and consider it for their index.");
   } else {
     push(
@@ -220,11 +224,13 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       10,
       `The page answers with HTTP ${fetched.status}`,
       fetched.status >= 500
-        ? "Server errors stop the page being indexed, and repeated ones make Google crawl the whole site more slowly."
-        : "Pages that answer with an error code are dropped from search results.",
+        ? "Server errors stop the page being indexed, and repeated ones make Google crawl the whole site more slowly. We asked twice before reporting it."
+        : fetched.status === 204
+          ? "204 means “no content”, so Google has nothing to read or index."
+          : "Pages that answer with an error code are dropped from search results.",
       "Make the URL answer 200 with its content, or redirect it (301) to the page that replaced it.",
       undefined,
-      true,
+      "critical",
     );
   }
 
@@ -249,22 +255,27 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     push("indexing", "redirect-type", "warn", 2, "Temporary redirects (302/307) on the way", "A temporary redirect tells search engines the old address will return, so the move is not consolidated as quickly as with a permanent one.", "Use 301 or 308 for permanent moves.", temporary.map((h) => `${h.status} ${h.url}`));
   }
 
-  if (!page && !blocked) {
+  // An error status is already the finding; its body being something else isn't a second one.
+  if (!page && answered && !blocked) {
     push(
       "indexing",
       "content-type",
-      "fail",
-      8,
-      "The address does not return an HTML page",
-      `It returned ${contentType || "no content type"}, so there is no page to read titles, headings or links from.`,
-      "Audit a web page URL, such as your homepage.",
+      "unverified",
+      0,
+      "This address isn't a web page, so there is no score",
+      `It returned ${contentType || "no content type"}, so there are no titles, headings or links to read. Google can index some other files, such as PDFs, but this audit only judges HTML pages.`,
+      "Audit a web page instead, such as your homepage. If this address should be one, make the server send it as text/html.",
       undefined,
-      true,
+      "doubt",
     );
   }
 
   // A challenge page's own headers (often noindex) describe the challenge, not the page.
-  const directives = blocked ? new Set<string>() : parseRobotsDirectives([...(page?.robotsMeta ?? []), ...(fetched.headers["x-robots-tag"] ? [fetched.headers["x-robots-tag"]] : [])]);
+  const robotsHeaders = fetched.robotsHeaders ?? (fetched.headers["x-robots-tag"] ? [fetched.headers["x-robots-tag"]] : []);
+  const robotsMeta = page?.robotsMeta ?? [];
+  const robotsEvidence = (only: (v: string) => boolean = () => true) => [...robotsMeta.filter(only).map((v) => `<meta name="robots" content="${v}">`), ...robotsHeaders.filter(only).map((v) => `X-Robots-Tag: ${v}`)];
+  const google = blocked ? googleDirectives([]) : googleDirectives(robotsMeta, robotsHeaders);
+  const directives = google.rules;
   if (blocked) {
     // Nothing to say about indexing directives we couldn't read.
   } else if (directives.has("noindex")) {
@@ -273,14 +284,29 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       "noindex",
       "fail",
       10,
-      "The page tells search engines not to index it (noindex)",
+      "The page tells Google not to index it (noindex)",
       "With noindex in a robots meta tag or the X-Robots-Tag header, the page will not appear in search results at all.",
       "Remove noindex if this page should be found in search. Keep it only on pages you deliberately hide.",
-      [...(page?.robotsMeta ?? []).map((v) => `<meta name="robots" content="${v}">`), ...(fetched.headers["x-robots-tag"] ? [`X-Robots-Tag: ${fetched.headers["x-robots-tag"]}`] : [])],
-      true,
+      robotsEvidence(),
+      "critical",
     );
   } else {
-    push("indexing", "noindex", "pass", 10, "The page allows indexing", "No noindex directive in a robots meta tag or the X-Robots-Tag header.");
+    push("indexing", "noindex", "pass", 10, "No noindex in the page as served", "Neither the robots meta tag in the HTML nor the X-Robots-Tag header tells Google to leave the page out. Google's speed test checks again once scripts have run.");
+  }
+  // One finding however many dates are given: the most restrictive reading is the one that counts.
+  const expiries = google.unavailableAfter.map((date) => ({ date, state: expiry(date) }));
+  const expired = expiries.find((e) => e.state === "expired") ?? expiries.find((e) => e.state === "unclear") ?? expiries.find((e) => e.state === "invalid") ?? expiries[0];
+  if (expired) {
+    const evidence = robotsEvidence((v) => /unavailable_after/i.test(v));
+    if (expired.state === "expired") {
+      push("indexing", "unavailable-after", "fail", 10, `The page told Google to drop it after ${expired.date}`, "unavailable_after is a date after which Google stops showing the page in results, and this one has passed.", "Remove unavailable_after, or give a date still to come, if the page should be found in search.", evidence, "critical");
+    } else if (expired.state === "unclear") {
+      push("indexing", "unavailable-after", "warn", 2, `The page asks Google to drop it around now (${expired.date})`, "unavailable_after is a date after which Google stops showing the page in results. Without an exact time and time zone we can't tell whether this one has passed.", "Remove it, or give a later date, if the page should stay in search.", evidence, "doubt");
+    } else if (expired.state === "invalid") {
+      push("indexing", "unavailable-after", "warn", 2, "We can't read the date in unavailable_after", "Google ignores the directive when its date isn't valid, so the page would stay in results. If Google does understand this date, the page drops out when it passes.", "Use a date such as 2027-01-31, or remove the directive.", evidence, "doubt");
+    } else {
+      push("indexing", "unavailable-after", "info", 0, `The page leaves Google's results after ${expired.date}`, "unavailable_after tells Google to stop showing the page after that date. It has no effect before then.", "Remove it if the page should stay in search.", evidence);
+    }
   }
   if (directives.has("nofollow")) {
     push("indexing", "nofollow", "warn", 4, "The page asks search engines not to follow its links (nofollow)", "Links on this page pass no signals to the pages they point to, including your own.", "Remove nofollow from the robots directives unless it is deliberate.");
@@ -288,9 +314,9 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
 
   let robots: Robots | null = null;
   if (site.robots.blocked || site.robots.status === 429) {
-    push("indexing", "robots", "unverified", 0, "robots.txt answered our request with bot protection or a rate limit", "We couldn't read the rules crawlers get, so crawler permissions are unknown. Verified search crawlers are usually let through.", "Check robots.txt in Google Search Console's robots.txt report.", [site.robots.url]);
+    push("indexing", "robots", "unverified", 0, "robots.txt answered our request with bot protection or a rate limit", "We couldn't read the rules crawlers get, so crawler permissions are unknown. Verified search crawlers are usually let through.", "Check robots.txt in Google Search Console's robots.txt report.", [site.robots.url], "doubt");
   } else if (site.robots.status === null) {
-    push("indexing", "robots", "unverified", 0, "robots.txt didn't answer in time", "We couldn't reach robots.txt, so we can't say whether crawlers are allowed in. If it is slow or failing for Google too, Google crawls less until it answers.", "Check that /robots.txt answers quickly with 200 (or 404 when you have none).", [site.robots.url]);
+    push("indexing", "robots", "unverified", 0, "robots.txt didn't answer in time", "We couldn't reach robots.txt, so we can't say whether crawlers are allowed in. If it is slow or failing for Google too, Google crawls less until it answers.", "Check that /robots.txt answers quickly with 200 (or 404 when you have none).", [site.robots.url], "doubt");
   } else if (site.robots.status >= 500) {
     push(
       "indexing",
@@ -298,10 +324,10 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       "fail",
       8,
       `robots.txt answers with a server error (${site.robots.status})`,
-      "Google treats a robots.txt that fails with 5xx as a block on the whole site until it answers again.",
-      "Make /robots.txt answer 200, or 404 if you don't need one.",
+      "While robots.txt fails with 5xx, Google first stops crawling the whole site, then goes by the last copy it read, if it has one. A short fault does little harm; a lasting one stops new and changed pages being picked up. We saw one answer, so we can't say how long it has lasted.",
+      "Make /robots.txt answer 200, or 404 if you don't need one, then check Search Console's robots.txt report.",
       [site.robots.url],
-      true,
+      "doubt",
     );
   } else if (site.robots.status >= 400) {
     push(
@@ -317,8 +343,8 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   } else if (site.robots.text !== null) {
     robots = parseRobots(site.robots.text);
     const pathWithQuery = url.pathname + url.search;
-    const google = isAllowed(robots, "googlebot", pathWithQuery);
-    if (!google.allowed) {
+    const googlebot = isAllowed(robots, "googlebot", pathWithQuery);
+    if (!googlebot.allowed) {
       push(
         "indexing",
         "robots",
@@ -327,20 +353,20 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
         "robots.txt blocks Googlebot from this page",
         "Google cannot crawl the page, so it cannot read its content; it may still list the bare URL, with no description.",
         "Remove or narrow the rule that matches this path.",
-        [google.rule ?? "", site.robots.url].filter(Boolean),
-        true,
+        [googlebot.rule ?? "", site.robots.url].filter(Boolean),
+        "critical",
       );
     } else {
-      push("indexing", "robots", "pass", 8, "robots.txt lets Googlebot crawl this page", google.rule ? `The deciding rule is “${google.rule}”.` : "No rule in robots.txt matches this page.", undefined, [site.robots.url]);
+      push("indexing", "robots", "pass", 8, "robots.txt lets Googlebot crawl this page", googlebot.rule ? `The deciding rule is “${googlebot.rule}”.` : "No rule in robots.txt matches this page.", undefined, [site.robots.url]);
     }
     const bing = isAllowed(robots, "bingbot", pathWithQuery);
-    if (google.allowed && !bing.allowed) {
+    if (googlebot.allowed && !bing.allowed) {
       push("indexing", "robots-bing", "warn", 3, "robots.txt blocks Bing from this page", "Bingbot can't crawl the page, so Bing can't show it fully in its results.", "Check the rules in the Bingbot group.", [bing.rule ?? ""]);
     }
     // Platform paths blocked by default that don't change what the page shows: Cloudflare's scripts, shop checkouts.
     const notForRendering = /^\/(cdn-cgi|checkouts?|cart|wp-admin)\//i;
     const ownResources = (page?.renderResources ?? []).filter((r) => new URL(r).host === url.host && !notForRendering.test(new URL(r).pathname));
-    if (google.allowed && ownResources.length > 0) {
+    if (googlebot.allowed && ownResources.length > 0) {
       const rules = robots;
       const blockedResources = ownResources.filter((r) => {
         const resource = new URL(r);
@@ -361,6 +387,8 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
         push("indexing", "robots-resources", "pass", 6, "Google may fetch the page's scripts and stylesheets", "It can render the page as visitors see it.");
       }
     }
+  } else {
+    push("indexing", "robots", "unverified", 0, `robots.txt answered ${site.robots.status} without any rules we could read`, "We can't say whether crawlers are allowed in.", "Make /robots.txt answer 200 with its rules, or 404 when you have none.", [site.robots.url], "doubt");
   }
 
   if (site.sitemap && site.sitemap.kind !== "invalid" && site.sitemap.status !== null && site.sitemap.status < 300) {
@@ -429,18 +457,20 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
         push("indexing", "canonical", "pass", 4, "The canonical URL points to this page without its tracking parameters", `The address you entered carries ${tracking.join(", ")}, which only records where a click came from. Pointing the canonical at the clean address is right: search engines index one version.`, undefined, resolved);
       } else {
         const target = new URL(resolved[0]);
-        const trivial = target.hostname.replace(/^www\./, "") === url.hostname.replace(/^www\./, "") && target.pathname.replace(/\/$/, "") === url.pathname.replace(/\/$/, "") && withoutTracking(target).search === clean.search;
+        const same = target.hostname.replace(/^www\./, "") === url.hostname.replace(/^www\./, "") && target.pathname.replace(/\/$/, "") === url.pathname.replace(/\/$/, "") && withoutTracking(target).search === clean.search;
         push(
           "indexing",
           "canonical",
           "warn",
           4,
-          trivial ? "The canonical URL differs slightly from this address" : "The canonical URL points to a different page",
-          trivial
+          same ? "The canonical URL differs slightly from this address" : "The canonical URL points to a different page",
+          same
             ? "Protocol, www or a trailing slash differ. Search engines get mixed signals about which version to index."
-            : "This page asks to be treated as a copy of another page, so the other one will be indexed instead. That is right for duplicates and wrong for original pages.",
-          trivial ? "Make the canonical match the exact final URL of the page." : "If this page is original, point the canonical to its own address.",
+            : "This page asks to be treated as a copy of another page. Google takes that as a strong hint and usually shows the other page instead, but it makes its own choice, so we can't say which one it has indexed. That is right for duplicates and wrong for original pages.",
+          same ? "Make the canonical match the exact final URL of the page." : "If this page is original, point the canonical to its own address. URL Inspection in Search Console shows which one Google chose.",
           [resolved[0]],
+          // Google ignores a canonical naming a page it can't index, so that one leaves this page where it was.
+          same || site.canonicalTarget?.outcome === "broken" || site.canonicalTarget?.noindex ? undefined : "doubt",
         );
       }
       if (url.protocol === "https:" && resolved.some((c) => c.startsWith("http://"))) {
@@ -464,19 +494,41 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     }
   }
 
-  if (page && !blocked && fetched.status >= 200 && fetched.status < 300) {
+  if (page && !blocked && answered) {
     const errorish = /\b(404|page not found|not found|no longer (?:exists|available)|doesn['’]t exist|does not exist)\b/i;
-    const said = [page.titles[0] ?? "", ...page.headings.filter((h) => h.level === 1).map((h) => h.text)].filter((t) => errorish.test(t));
-    if (said.length > 0 && page.wordCount < 400) {
+    const mainHeadings = page.headings.filter((h) => h.level === 1).map((h) => h.text);
+    const said = [page.titles[0] ?? "", ...mainHeadings].filter((t) => errorish.test(t));
+    // Words alone prove nothing: an article about 404s says them too. Proof is the site giving the same
+    // title and “not found” heading to an address we made up, while its other pages say something else
+    // (a site whose every page is served with one shell before scripts run would match itself).
+    const signature = (title?: string | null, h1?: string | null) => `${title ?? ""}\n${h1 ?? ""}`.toLowerCase();
+    const own = signature(page.titles[0], mainHeadings[0]);
+    const made = site.missingPage;
+    const others = (site.pages ?? []).filter((p) => p.url !== url.href);
+    const proven = errorish.test(mainHeadings[0] ?? "") && made != null && made.status >= 200 && made.status < 300 && signature(made.title, made.h1) === own && others.length > 0 && others.every((p) => signature(p.title, p.h1) !== own);
+    if (said.length > 0 && page.wordCount < 400 && proven) {
+      push(
+        "indexing",
+        "soft-404",
+        "fail",
+        10,
+        "This is the site's “not found” page, answering 200 OK (a soft 404)",
+        "It has the same title and “not found” heading as an address we made up, while the site's other pages don't. Google treats such pages as soft 404s and keeps them out of results.",
+        "Make missing pages answer 404 (or 410), or redirect them to their replacement.",
+        [...said, `Same page at ${made.url}`],
+        "critical",
+      );
+    } else if (said.length > 0 && page.wordCount < 400) {
       push(
         "indexing",
         "soft-404",
         "warn",
         0,
         "This looks like an error page that answers 200 OK (a soft 404)",
-        "The title or main heading says the page wasn't found, yet the server says all is well. Google reports such pages as soft 404s and keeps them out of results; if the page is real, ignore this.",
+        "The title or main heading says the page wasn't found, yet the server says all is well. Google reports such pages as soft 404s and keeps them out of results. We can't confirm it from the wording alone; if the page is real, ignore this.",
         "Make missing pages answer 404 (or 410), or redirect them to their replacement.",
         said,
+        "doubt",
       );
     }
   }
@@ -553,7 +605,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   if (page && !blocked) {
     const limit = [...directives].map((d) => /^max-snippet\s*:\s*(-?\d+)$/.exec(d)?.[1]).find((v) => v !== undefined);
     const maxSnippet = limit === undefined ? null : Number(limit);
-    const snippetEvidence = [...(page.robotsMeta ?? []).filter((v) => /snippet/i.test(v)).map((v) => `<meta name="robots" content="${v}">`), ...(/snippet/i.test(fetched.headers["x-robots-tag"] ?? "") ? [`X-Robots-Tag: ${fetched.headers["x-robots-tag"]}`] : [])];
+    const snippetEvidence = robotsEvidence((v) => /snippet/i.test(v));
     if (directives.has("nosnippet") || maxSnippet === 0) {
       push(
         "access",
@@ -1155,9 +1207,59 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
   return findings;
 }
 
-/** Performance findings from PageSpeed Insights. */
-export function performanceFindings(perf: PerformanceReport): Finding[] {
+/**
+ * An indexing restriction Lighthouse saw on the rendered page that the page as served didn't show. Null
+ * when there is none, or when a confirmed restriction of ours already says so. Confirmed only when a
+ * robots or googlebot meta tag in the rendered page of this same address says noindex (or names a past
+ * date): Google renders pages too, and obeys a tag a script added. Anything else (a header or robots.txt
+ * our request didn't get, another address) is left unconfirmed: that answer may have been for that test alone.
+ */
+function renderedFinding(perf: PerformanceReport, base: Finding[], pageUrl: string | null): Finding | null {
+  const seen = perf.indexing;
+  if (!seen || base.some((f) => f.critical && f.severity === "fail")) return null;
+  const address = (u: string | null) => {
+    try {
+      const clean = withoutTracking(new URL(u ?? ""));
+      clean.hash = "";
+      return clean.href;
+    } catch {
+      return null;
+    }
+  };
+  const tags = seen.meta.filter((m) => keepsOut(googleDirectives([m.content])));
+  const samePage = address(pageUrl) !== null && address(seen.url) === address(pageUrl);
+  const evidence = [...seen.meta.map((m) => `Rendered page: <meta name="${m.name}" content="${m.content}">`), ...seen.other.map((o) => `Lighthouse: ${o}`), ...(samePage ? [] : [`Tested page: ${seen.url ?? "unknown"}`])];
+  const common = { id: "noindex-rendered", category: "indexing" as const, evidence };
+  if (tags.length > 0 && samePage) {
+    return {
+      ...common,
+      severity: "fail",
+      weight: 10,
+      critical: true,
+      title: "Once loaded, the page tells Google not to index it (noindex)",
+      detail: "Google's own test found this robots tag in the page after its scripts ran; we didn't find one in the page as served. Google renders pages the same way and obeys the tag, so the page will not appear in search results.",
+      fix: "Find the script, app or plugin that adds the robots tag and stop it on pages that should be found. Confirm with URL Inspection in Search Console.",
+    };
+  }
+  return {
+    ...common,
+    severity: "unverified",
+    weight: 0,
+    doubt: true,
+    title: "Google's test met an indexing restriction we couldn't confirm",
+    detail: `Lighthouse reported that the page may be blocked from indexing, but ${samePage ? "the page and robots.txt we were given show no such rule" : "it ended on a different address from ours"}. Servers sometimes answer tests differently, so this isn't proof that Googlebot is blocked.`,
+    fix: "Run “Test live URL” in Search Console's URL Inspection to see what Googlebot gets.",
+  };
+}
+
+/**
+ * Findings from PageSpeed Insights. `base` is what the audit had already found on the page and `pageUrl`
+ * its address, so that nothing Lighthouse repeats is counted a second time.
+ */
+export function performanceFindings(perf: PerformanceReport, base: Finding[] = [], pageUrl: string | null = null): Finding[] {
   const findings: Finding[] = [];
+  const rendered = renderedFinding(perf, base, pageUrl);
+  if (rendered) findings.push(rendered);
   const score = perf.scores.performance;
   if (score !== null) {
     // Lighthouse's own bands: 90+ green, 50–89 orange, under 50 red.
@@ -1174,21 +1276,35 @@ export function performanceFindings(perf: PerformanceReport): Finding[] {
   }
   const seo = perf.scores.seo;
   if (seo !== null) {
-    const issues = perf.seoIssues ?? [];
-    // Lighthouse's bands again; any failed check is at least a recommendation.
-    const severity: Severity = seo < 50 ? "fail" : seo < 90 || issues.length > 0 ? "warn" : "pass";
+    const all = perf.seoIssues ?? [];
+    const reported = new Set([...base, ...findings].filter((f) => f.severity === "fail" || f.severity === "warn").map((f) => f.id));
+    const issues = all.filter((i) => !LIGHTHOUSE_COVERED[i.id]?.some((id) => reported.has(id)));
+    const repeated = all.length - issues.length;
+    // Lighthouse's bands again; any failed check is at least a recommendation. When findings above already
+    // cover some, its score is partly about them, so only what is left is judged (a note when nothing is).
+    const severity: Severity = repeated > 0 ? (issues.length > 0 ? "warn" : "info") : seo < 50 ? "fail" : seo < 90 || issues.length > 0 ? "warn" : "pass";
     findings.push({
       id: "lighthouse-seo",
       category: "technical",
       severity,
-      weight: 4,
-      title: issues.length === 0 ? `Lighthouse SEO checks: ${seo}` : `Lighthouse SEO checks: ${seo}, ${plural(issues.length, "check")} failed`,
-      detail: "Google Lighthouse's own SEO checks on the page after it renders on a phone: crawlable links, legible text, tap targets, valid hreflang and the like.",
-      ...(issues.length > 0 ? { fix: "Fix each failed check listed; PageSpeed Insights shows the elements involved.", evidence: issues } : {}),
+      weight: severity === "info" ? 0 : 4,
+      title: issues.length === 0 ? `Lighthouse SEO checks: ${seo}` : `Lighthouse SEO checks: ${seo}, ${plural(issues.length, repeated > 0 ? "other check" : "check")} failed`,
+      detail: `Google Lighthouse's own SEO checks on the page after it renders on a phone: crawlable links, descriptive link text, valid hreflang and the like.${repeated > 0 ? ` ${plural(repeated, "failed check")} ${repeated === 1 ? "repeats" : "repeat"} a finding of ours, so ${repeated === 1 ? "it isn't" : "they aren't"} counted again here.` : ""}`,
+      ...(issues.length > 0 ? { fix: "Fix each failed check listed; PageSpeed Insights shows the elements involved.", evidence: issues.map((i) => i.title) } : {}),
     });
   }
-  if (perf.field) {
-    const overall = perf.field.overall;
+  const overall = perf.field?.overall;
+  if (perf.field && !overall) {
+    findings.push({
+      id: "cwv",
+      category: "performance",
+      severity: "unverified",
+      weight: 0,
+      title: "Google gave no overall Core Web Vitals rating",
+      detail: "It has some data from real visitors, listed here, but not enough to say whether the page passes.",
+      evidence: perf.field.metrics.map((m) => `${m.label}: ${m.display}${m.rating ? ` (${m.rating})` : ""}`),
+    });
+  } else if (perf.field) {
     findings.push({
       id: "cwv",
       category: "performance",

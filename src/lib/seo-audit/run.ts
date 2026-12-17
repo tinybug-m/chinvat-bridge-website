@@ -1,13 +1,14 @@
 import "server-only";
 import { gunzipSync } from "node:zlib";
 import { detectBlock } from "./challenge";
-import { auditFindings, classifyLink, parseRobotsDirectives, performanceFindings, PSI_FINDING_IDS, robotsState, schemaNodes, type LinkOutcome, type SampledPage, type SiteSignals } from "./checks";
+import { auditFindings, classifyLink, robotsState, schemaNodes, type LinkOutcome, type SampledPage, type SiteSignals } from "./checks";
 import { crawlerAccess } from "./crawlers";
+import { googleDirectives, keepsOut } from "./directives";
 import { decodeBody, fetchFollowing, fetchOnce, FetchFailure, type FetchResponse } from "./fetch";
 import { readPage, type ParsedPage } from "./page";
 import { parseRobots } from "./robots";
-import { averageScore, categoryScores, overallScore, partialScore, prioritise, scoreCap } from "./score";
-import type { AuditReport, AuditStage, PageFacts, PerformanceReport } from "./types";
+import { scoreReport } from "./report";
+import type { AuditReport, AuditStage, PageFacts } from "./types";
 import { checkUrl, withoutTracking } from "./url";
 
 /*
@@ -18,7 +19,7 @@ import { checkUrl, withoutTracking } from "./url";
  * refuses private addresses. Bounded throughout: sizes, timeouts and the number of links tested.
  * When bot protection answers instead of the page (./challenge), the page is not read: the site-wide
  * checks that could still be made are reported, and Google's speed data, when it comes, gives a
- * partial score (withPerformance, score.ts partialScore).
+ * partial score (report.ts withPerformance, score.ts partialScore).
  */
 
 const PAGE = { maxBytes: 5_000_000, timeoutMs: 15_000 };
@@ -28,6 +29,7 @@ const LINK_SAMPLE = { internal: 20, external: 10, concurrency: 6, timeoutMs: 6_0
 const PAGE_SAMPLE = { count: 8, maxBytes: 400_000 };
 const SITEMAP_SAMPLE = 10;
 const IMAGE_SAMPLE = 12;
+const RETRY_AFTER_MS = 1_500;
 
 const isHtml = (response: FetchResponse) => {
   const type = (response.headers["content-type"] ?? "").toLowerCase();
@@ -117,7 +119,6 @@ async function samplePage(url: string): Promise<LinkResult & { page: SampledPage
     };
     if (block || html === null || response.status >= 300) return { ...result, page: null };
     const parsed = readPage(html, response.url);
-    const directives = parseRobotsDirectives([...parsed.robotsMeta, ...(response.headers["x-robots-tag"] ? [response.headers["x-robots-tag"]] : [])]);
     return {
       ...result,
       page: {
@@ -126,7 +127,7 @@ async function samplePage(url: string): Promise<LinkResult & { page: SampledPage
         description: parsed.descriptions[0] || null,
         h1: parsed.headings.find((h) => h.level === 1)?.text || null,
         canonical: parsed.canonicals[0] || null,
-        noindex: directives.has("noindex"),
+        noindex: keepsOut(googleDirectives(parsed.robotsMeta, response.robotsHeaders)),
       },
     };
   } catch (error) {
@@ -234,11 +235,13 @@ async function sitemapUrls(sitemap: SiteSignals["sitemap"], xml: string | null, 
  */
 async function probeMissing(origin: string): Promise<SiteSignals["missingPage"]> {
   const url = `${origin}/seo-audit-missing-${Math.random().toString(36).slice(2, 10)}`;
-  const fetched = await settle(fetchFollowing(new URL(url), { maxBytes: 64_000, timeoutMs: 6_000, maxHops: 4 }));
+  const fetched = await settle(fetchFollowing(new URL(url), { maxBytes: PAGE_SAMPLE.maxBytes, timeoutMs: 6_000, maxHops: 4 }));
   if (!fetched) return null;
   const { response } = fetched;
-  if (detectBlock(response.status, response.headers, isHtml(response) ? decodeBody(response) : "")) return null;
-  return { url, status: response.status, finalUrl: response.url };
+  const html = isHtml(response) ? decodeBody(response) : null;
+  if (detectBlock(response.status, response.headers, html ?? "")) return null;
+  const parsed = html === null || response.status >= 300 ? null : readPage(html, response.url);
+  return { url, status: response.status, finalUrl: response.url, title: parsed?.titles[0] || null, h1: parsed?.headings.find((h) => h.level === 1)?.text || null };
 }
 
 /** The page named as canonical, when it is another URL: does it answer, and is it indexable? */
@@ -333,6 +336,11 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
   let main: Awaited<ReturnType<typeof fetchFollowing>>;
   try {
     main = await fetchFollowing(target, PAGE);
+    // One server error may be a hiccup, and it would cap the score: ask again before calling it a fault.
+    if (main.response.status >= 500 && !detectBlock(main.response.status, main.response.headers, "")) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+      main = (await settle(fetchFollowing(target, PAGE))) ?? main;
+    }
   } catch (error) {
     if (error instanceof FetchFailure) throw new AuditError(error.code, error.message);
     throw new AuditError("network", "The site could not be reached.");
@@ -428,6 +436,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     finalUrl: finalUrl.href,
     status: response.status,
     headers: response.headers,
+    robotsHeaders: response.robotsHeaders,
     redirects: hops,
     htmlBytes: response.body.length,
     transferBytes: response.transferBytes,
@@ -436,8 +445,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     certificateExpires: response.certificateExpires ?? null,
     blocked,
   };
-  const findings = prioritise(auditFindings(fetched, page, site));
-  const categories = categoryScores(findings);
+  const scored = scoreReport(auditFindings(fetched, page, site), blocked ?? undefined);
 
   const schemaTypes = page
     ? page.jsonLd.flatMap((j) => schemaNodes(j.value)).flatMap((n) => [n["@type"]].flat().filter((t): t is string => typeof t === "string"))
@@ -450,7 +458,7 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     title: page?.titles[0] ?? null,
     description: page?.descriptions[0] ?? null,
     canonical: page?.canonicals[0] ?? null,
-    robots: [...(page?.robotsMeta ?? []), ...(response.headers["x-robots-tag"] ? [response.headers["x-robots-tag"]] : [])].join("; ") || null,
+    robots: [...(page?.robotsMeta ?? []), ...response.robotsHeaders].join("; ") || null,
     lang: page?.lang ?? null,
     h1: page?.headings.filter((h) => h.level === 1).map((h) => h.text) ?? [],
     headings: page?.headings.slice(0, 60) ?? [],
@@ -471,30 +479,9 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
     requestedUrl: target.href,
     finalUrl: finalUrl.href,
     auditedAt: new Date().toISOString(),
-    score: blocked ? null : overallScore(categories, findings),
-    ...(blocked ? { blocked } : capInfo(categories, findings)),
+    ...scored,
+    ...(blocked ? { blocked } : {}),
     crawlers: crawlerAccess(site.robots.text !== null ? parseRobots(site.robots.text) : null, robotsState(site), finalUrl.pathname + finalUrl.search),
-    categories,
-    findings,
     facts,
   };
-}
-
-/** The report with PageSpeed Insights folded in: its findings added and every score recomputed. */
-export function withPerformance(report: AuditReport, performance: PerformanceReport): AuditReport {
-  const findings = prioritise([...report.findings.filter((f) => f.category !== "performance" && !PSI_FINDING_IDS.has(f.id)), ...performanceFindings(performance)]);
-  const categories = categoryScores(findings);
-  const rest: AuditReport = { ...report };
-  delete rest.capped;
-  if (report.blocked) {
-    const partial = partialScore(categories, findings);
-    return { ...rest, findings, categories, score: partial?.score ?? null, ...(partial?.capped ? { capped: partial.capped } : {}) };
-  }
-  return { ...rest, findings, categories, score: overallScore(categories, findings), ...capInfo(categories, findings) };
-}
-
-/** The cap, when it actually held the score below the categories' average. */
-function capInfo(categories: AuditReport["categories"], findings: AuditReport["findings"]): Pick<AuditReport, "capped"> {
-  const cap = scoreCap(findings);
-  return cap && averageScore(categories) > cap.limit ? { capped: cap } : {};
 }
