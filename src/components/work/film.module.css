@@ -68,6 +68,11 @@
   object-position: top;
 }
 
+/* Until it has a picture of its own, a film never covers the still under it. */
+.video:not([data-ready]) {
+  opacity: 0;
+}
+
 /* The words stand in the dark side of the set. */
 .words {
   position: absolute;

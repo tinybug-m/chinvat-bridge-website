@@ -12,9 +12,19 @@
   order: 2;
 }
 
+.scenes {
+  display: grid;
+}
+
 .scene {
   position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
   aspect-ratio: 1 / 0.86;
+}
+
+.scene:not([data-on]) {
+  visibility: hidden;
 }
 
 .scene [data-screen] {
@@ -154,10 +164,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .scene [data-screen] {
+  .scene[data-on] [data-screen] {
     animation: screen 900ms var(--ease-out-expo) backwards;
   }
-  .scene [data-phone] {
+  .scene[data-on] [data-phone] {
     animation: phone 1000ms 80ms var(--ease-out-expo) backwards;
   }
   .words {

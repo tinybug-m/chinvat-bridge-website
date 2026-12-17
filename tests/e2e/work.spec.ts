@@ -30,6 +30,15 @@ test.describe("work section", () => {
     await expect(work.getByRole("button", { name: "Play the reel" })).toBeVisible();
   });
 
+  test("the next project is loaded before its turn", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#work").scrollIntoViewIfNeeded();
+    const next = page.locator("#work [data-screen]").nth(1);
+    await expect.poll(() => next.locator("img").first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect.poll(() => next.locator("video").evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+    await expect(next).toBeHidden();
+  });
+
   test("case study pages render, and unknown ones are 404s", async ({ page }) => {
     for (const p of PROJECTS) {
       const res = await page.goto(`/work/${p.slug}`);

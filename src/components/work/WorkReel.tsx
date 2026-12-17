@@ -14,7 +14,8 @@ import styles from "./reel.module.css";
  * The homepage's recent work, on the site's own paper: a screen and a phone that play through the projects. The line under each
  * name fills while its footage runs, then the next one comes on. Choosing a name shows that project
  * and stops the reel; so does the pause button. It only runs while on screen, and never by itself
- * under reduced motion.
+ * under reduced motion. Every project's devices are mounted, stacked, with their first frames loaded, and
+ * the next film downloads as soon as the current one has, so a change never waits for the network.
  */
 
 /** The shortest film, so the next project comes on before any of them starts again. */
@@ -26,6 +27,9 @@ export function WorkReel({ heading, studies }: { heading: string; studies: CaseS
   const [visible, setVisible] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const study = studies[index];
+  const next = (index + 1) % studies.length;
+  /** Projects whose film has downloaded. */
+  const [ready, setReady] = useState<string[]>([]);
   const running = auto && visible;
 
   useEffect(() => {
@@ -52,8 +56,16 @@ export function WorkReel({ heading, studies }: { heading: string; studies: CaseS
                 View project<span className="sr-only">: {study.name}</span>
               </ButtonLink>
             </div>
-            <div key={study.slug} className={styles.scene}>
-              <Devices study={study} />
+            <div className={styles.scenes}>
+              {studies.map((item, i) => (
+                <div key={item.slug} data-on={i === index || undefined} className={styles.scene}>
+                  <Devices
+                    study={item}
+                    mode={i === index ? "play" : i === next && ready.includes(study.slug) ? "load" : "wait"}
+                    onReady={() => setReady((slugs) => (slugs.includes(item.slug) ? slugs : [...slugs, item.slug]))}
+                  />
+                </div>
+              ))}
             </div>
           </div>
           <div className={styles.bar}>
@@ -79,7 +91,7 @@ export function WorkReel({ heading, studies }: { heading: string; studies: CaseS
                         <span
                           className={auto ? styles.fill : styles.full}
                           style={{ animationDuration: `${SCENE_MS}ms`, animationPlayState: running ? "running" : "paused" }}
-                          onAnimationEnd={() => setIndex((index + 1) % studies.length)}
+                          onAnimationEnd={() => setIndex(next)}
                         />
                       ) : null}
                     </span>

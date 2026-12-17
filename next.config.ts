@@ -94,6 +94,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
       {
+        // The Work films also keep their file names.
+        source: "/work/film/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
         // Article covers drawn here keep their file names (re-rendered in place), so the same daily
         // policy. One segment only: /images/insights/c/* (server covers) are immutable, set by their route.
         source: "/images/insights/:file([^/]+)",
