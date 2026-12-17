@@ -4,6 +4,7 @@ import { AdminShell } from "@/components/portal/AdminShell";
 import { StatusTag } from "@/components/portal/StatusTag";
 import { RECORD_CARD } from "@/components/portal/AdminFields";
 import { adminFallbackPath, requireAdmin } from "@/lib/admin";
+import { TEAM_RUN } from "@/lib/seo-audit/record";
 import { formatDateTime } from "@/lib/portal/format";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +98,7 @@ export default async function AdminAuditsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {site.runs.every((run) => run.detail?.startsWith(TEAM_RUN)) ? <StatusTag>Signed-in admin</StatusTag> : null}
                   {site.latestScore !== null ? (
                     <StatusTag tone={site.latestScore >= 90 ? "done" : site.latestScore >= 70 ? "waiting" : "review"}>{`Score ${site.latestScore}`}</StatusTag>
                   ) : (

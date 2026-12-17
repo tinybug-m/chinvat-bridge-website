@@ -63,11 +63,10 @@ export async function POST(request: Request) {
   const target = normaliseTarget(input);
   if (!target.ok) return fail("invalid", target.reason, 400);
 
-  const submitted = { url: target.url.href, host: target.url.hostname };
-  // The team's own test runs stay out of the record (/admin/audits lists real visitors only).
-  const fromTeam = await isTeamVisitor();
-  const submissionId = fromTeam ? null : await startAuditSubmission(submitted);
-  const finish = (result: AuditResult) => (fromTeam ? Promise.resolve() : finishAuditSubmission(submissionId, submitted, result));
+  // Every run is saved; one made while signed in as an administrator is only marked as such.
+  const submitted = { url: target.url.href, host: target.url.hostname, team: await isTeamVisitor() };
+  const submissionId = await startAuditSubmission(submitted);
+  const finish = (result: AuditResult) => finishAuditSubmission(submissionId, submitted, result);
   const address = clientAddress((name) => request.headers.get(name), process.env);
   if (await isRateLimited("seo-audit", address, VISITOR_WINDOWS)) {
     await finish({ outcome: "limited-visitor" });

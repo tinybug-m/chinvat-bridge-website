@@ -72,8 +72,8 @@ export async function isListedAdmin(userId: string): Promise<boolean> {
 }
 
 /**
- * Whether the visitor is signed in as a listed administrator (any assurance level): used to keep the
- * team's own test runs out of visitor records. Never throws and never grants anything.
+ * Whether the visitor is signed in as a listed administrator (any assurance level): used to mark the
+ * team's own runs in visitor records. Never throws and never grants anything.
  */
 export async function isTeamVisitor(): Promise<boolean> {
   try {

@@ -14,6 +14,8 @@ export type AuditOutcome = "completed" | "blocked" | "unreachable" | "failed" | 
 export interface AuditSubmission {
   url: string;
   host: string;
+  /** Made while signed in as an administrator: saved like any other, with its detail marked. */
+  team: boolean;
 }
 
 export interface AuditResult {
@@ -24,11 +26,17 @@ export interface AuditResult {
   durationMs?: number | null;
 }
 
-const resultColumns = (result: AuditResult) => ({
+/** Starts the detail of a run made by a signed-in administrator; /admin/audits labels those runs. */
+export const TEAM_RUN = "signed-in admin";
+
+const detailFor = (submission: AuditSubmission, detail?: string | null) =>
+  [submission.team ? TEAM_RUN : null, detail].filter(Boolean).join(" · ").slice(0, 200) || null;
+
+const resultColumns = (submission: AuditSubmission, result: AuditResult) => ({
   outcome: result.outcome,
   final_url: result.finalUrl?.slice(0, 2048) ?? null,
   score: typeof result.score === "number" ? Math.round(result.score) : null,
-  detail: result.detail?.slice(0, 200) ?? null,
+  detail: detailFor(submission, result.detail),
   duration_ms: result.durationMs ?? null,
 });
 
@@ -41,7 +49,7 @@ export async function startAuditSubmission(submission: AuditSubmission): Promise
   try {
     const { data, error } = await createAdminClient()
       .from("seo_audit_submissions")
-      .insert({ url: submission.url.slice(0, 2048), host: submission.host.slice(0, 255), outcome: "started" })
+      .insert({ url: submission.url.slice(0, 2048), host: submission.host.slice(0, 255), outcome: "started", detail: detailFor(submission) })
       .select("id")
       .single();
     if (error) throw error;
@@ -58,8 +66,8 @@ export async function finishAuditSubmission(id: number | null, submission: Audit
     const table = createAdminClient().from("seo_audit_submissions");
     const { error } =
       id === null
-        ? await table.insert({ url: submission.url.slice(0, 2048), host: submission.host.slice(0, 255), ...resultColumns(result) })
-        : await table.update(resultColumns(result)).eq("id", id);
+        ? await table.insert({ url: submission.url.slice(0, 2048), host: submission.host.slice(0, 255), ...resultColumns(submission, result) })
+        : await table.update(resultColumns(submission, result)).eq("id", id);
     if (error) throw error;
   } catch (error) {
     fail("update", submission, error);
