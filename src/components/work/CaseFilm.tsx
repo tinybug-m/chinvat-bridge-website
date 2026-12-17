@@ -108,7 +108,7 @@ export function CaseFilm({ study }: { study: CaseStudy }) {
       </section>
 
       {(study.kind === "client"
-        ? [{ title: study.foundTitle, items: study.found }, { title: "How we did it", items: study.process }, { title: "What changed", items: study.changes }]
+        ? [{ title: study.foundTitle, items: study.found }, { title: "How we did it", items: study.process }, { title: "What changed", items: study.changes }, ...(study.seo ? [study.seo] : [])]
         : [{ title: "What we designed", items: study.changes }]
       ).map((part) => (
         <section key={part.title} className={styles.notes}>

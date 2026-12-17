@@ -44,6 +44,8 @@ export interface CaseStudy {
   process: { title: string; body: string }[];
   /** What the new design does differently. */
   changes: { title: string; body: string }[];
+  /** The search work, stated as facts anyone can check on the live site. */
+  seo?: { title: string; items: { title: string; body: string }[] };
   /** Measured before and after, where we have both. */
   measures?: { intro: string; rows: Measure[]; note: string };
   stack: string[];
@@ -80,15 +82,25 @@ export const CASE_STUDIES: CaseStudy[] = [
       { title: "Concept", body: "Before any commitment, we designed a new homepage and two inner pages in the firm’s own words, people and photos, and measured them the same way as the old site." },
       { title: "Agree the scope", body: "We walked the firm through the old site and the concept side by side, and agreed what mattered most to them." },
       { title: "Build", body: "We built the full site on a modern framework with a content editor, so the firm’s team publishes articles in English and Spanish themselves." },
-      { title: "Move the content", body: "Every page and article was moved across, with redirects from old addresses so links and search rankings carry over." },
+      { title: "Move the content", body: "Every page and article was moved across, with redirects from addresses that changed." },
       { title: "Launch and measure", body: "After launch we tested the live site again with the same method, so the before and after compare fairly." },
     ],
     changes: [
       { title: "Who they are, first", body: "The first screen says what the firm does and for whom, with a consultation button and a phone number." },
-      { title: "Two languages, properly paired", body: "Every English page has its Spanish partner, and the language switch is always in reach." },
+      { title: "Two languages, properly paired", body: "English and Spanish pages are linked to their translations, and the language switch is always in reach." },
       { title: "A menu that shows the firm", body: "Expertise, people, insights and contact are one click away from every page." },
-      { title: "Built for search", body: "A unique title and description on every page, and structured data for the firm, its lawyers and its articles." },
     ],
+    seo: {
+      title: "Technical and on-page SEO",
+      items: [
+        { title: "Titles and descriptions", body: "Every page has a title and description. On the old site, 117 of 136 pages shared one title and 129 had no description." },
+        { title: "Both languages, explained to Google", body: "Where a page has a translation, language tags (hreflang) connect the two, so a search in Spanish can lead to the Spanish page." },
+        { title: "Structured data for a law firm", body: "The firm and its offices are marked up as a LegalService, each lawyer as a Person, and the practice areas, articles, FAQs and breadcrumbs in their own types." },
+        { title: "Articles that lead to services", body: "Every article links to the practice areas it belongs to, so a reader can go from a question to the team that answers it." },
+        { title: "A page for each office", body: "Holborn, Mayfair and Sotogrande each have their own page in English and Spanish, with address, phone number and matching structured data." },
+        { title: "A clean index", body: "The sitemap lists live pages in both languages, and drafts and the editing area are kept out of search results." },
+      ],
+    },
     measures: {
       intro: "The homepage, tested with Google’s Lighthouse in the same way before and after: the median of three runs.",
       rows: [
