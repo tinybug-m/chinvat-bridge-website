@@ -16,8 +16,8 @@ import "./loader.css";
  * It plays while the page is busiest, so everything that moves is an HTML layer animated only by
  * transform and opacity, which the compositor runs off the main thread.
  *
- * Server-rendered and static: hidden unless the runtime marks <html data-loading>, so it costs nothing on
- * client-side navigation, without JavaScript, or for search engines. The stills are lazy, so they are
+ * Server-rendered and static: hidden unless the runtime marks <html data-loading>, so it costs nothing
+ * without JavaScript or for search engines. MoveLoader shows its paper and mark between pages. The stills are lazy, so they are
  * fetched only when it shows.
  */
 export function SiteLoader() {

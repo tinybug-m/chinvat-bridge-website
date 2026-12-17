@@ -2,7 +2,7 @@
  * Inline script for <head>: decides, before first paint, whether this page load opens with the
  * loader (SiteLoader), tracks what the page is still loading, and takes it away when it is ready.
  *
- * Shown on every full page load of the public site (client-side navigation never shows it): never on
+ * Shown on every full page load of the public site (moves between pages have MoveLoader instead): never on
  * the client portal, admin, auth or API routes, never without JavaScript (the overlay is hidden unless
  * this script marks <html>), and never to automated browsers (navigator.webdriver: tests, screenshot
  * tools). `?loader` in the address shows it regardless, for review.

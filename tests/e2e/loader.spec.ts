@@ -23,6 +23,28 @@ test.describe("loader", () => {
     await expect(page).toHaveURL(/#services$/);
   });
 
+  test("covers a slow move between pages, then goes", async ({ page }) => {
+    await page.goto("/pricing?loader");
+    const loader = page.locator("[data-loader]");
+    await expect(loader).toBeHidden({ timeout: 12_000 });
+    // The next page's payload, held back.
+    await page.route(/_rsc=/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await page.locator('footer a[href="/about"]').first().click();
+    await expect(page.locator("html")).toHaveAttribute("data-moving", "");
+    await expect(page.locator(".site-loader-mark")).toBeVisible();
+    await expect(page.locator(".site-loader-pup-dog")).toBeHidden();
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(page.locator("html")).not.toHaveAttribute("data-moving");
+    await expect(loader).toBeHidden();
+    // Going back clears it too.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/pricing/);
+    await expect(page.locator("html")).not.toHaveAttribute("data-moving");
+  });
+
   test.describe("reduced motion", () => {
     test.use({ reducedMotion: "reduce" });
     test("nothing in it moves", ONCE, async ({ page }) => {

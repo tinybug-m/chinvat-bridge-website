@@ -331,3 +331,46 @@ html[data-loading="quick"] .site-loader {
 html[data-loading]:not([data-loading="out"], [data-loading="quick"]) .intro-rise {
   animation-play-state: paused;
 }
+
+/*
+ * Moves between pages (MoveLoader.tsx): <html data-moving> while the next page is on its way, "out" as it
+ * lifts. The same paper and bridge mark, under the header so the shell stays put. The 120 ms delay is
+ * DELAY_MS there, the 280 ms fade OUT_MS.
+ */
+html[data-moving]:not([data-loading]) .site-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  display: grid;
+  place-items: center;
+  animation: site-loader-move 160ms linear 120ms both;
+}
+
+html[data-moving="out"]:not([data-loading]) .site-loader {
+  pointer-events: none;
+  opacity: 0;
+  animation: none;
+  transition: opacity 280ms linear;
+}
+
+html[data-moving]:not([data-loading]) .site-loader-pup {
+  animation: none;
+}
+
+html[data-moving]:not([data-loading]) .site-loader-pup-dog {
+  display: none;
+}
+
+html[data-moving]:not([data-loading]) .site-loader-mark {
+  display: block;
+}
+
+html[data-moving=""] .intro-rise {
+  animation-play-state: paused;
+}
+
+@keyframes site-loader-move {
+  from {
+    opacity: 0;
+  }
+}

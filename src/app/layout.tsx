@@ -7,6 +7,7 @@ import { SiteLoader } from "@/components/site/loader/SiteLoader";
 import { LOADER_RUNTIME } from "@/components/site/loader/loader-runtime";
 import { THEME_RUNTIME } from "@/components/site/theme";
 import { LoaderGate } from "@/components/site/loader/LoaderGate";
+import { MoveLoader } from "@/components/site/loader/MoveLoader";
 import { ShellChromeProvider } from "@/components/site/ShellChromeProvider";
 import { shellChrome } from "@/components/site/nav";
 import { COMPANY_LINKEDIN_URL, COMPANY_PROFILE_URLS, GA_MEASUREMENT_ID, SITE_URL } from "@/lib/constants";
@@ -123,6 +124,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <ShellChromeProvider chrome={shellChrome(navigation, settings)}>{children}</ShellChromeProvider>
         {/* Every route, whatever its shell, so "page before contact" is always the real one. */}
         <JourneyRecorder />
+        {/* The loader between pages, after a click on a link. */}
+        <MoveLoader />
         <script
           type="application/ld+json"
           // Escaped so no string in the data can close the script element.
