@@ -326,7 +326,7 @@ function nextStep(report: AuditReport, issues: Finding[]): { title: string; body
   if (report.blocked?.kind === "unavailable") {
     return { title: "Is your site often unavailable?", body: "If visitors and search engines meet this too, it costs both. We find out why the server is struggling and fix the hosting or the code.", secondary: software };
   }
-  if (report.blocked) {
+  if (report.blocked && report.blocked.kind !== "disallowed") {
     return {
       title: "Is your bot protection turning away more than bots?",
       body: "We set it up so search engines and AI assistants get through, without weakening it.",
@@ -449,7 +449,9 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
             </p>
             <p className="mt-2 max-w-measure text-small text-pretty text-ink-muted">
               {blocked
-                ? blocked.kind === "unavailable"
+                ? blocked.kind === "disallowed"
+                  ? "The site’s robots.txt asks our checker not to read the page, so this covers what we could check around it."
+                  : blocked.kind === "unavailable"
                   ? "The server was too busy to show us the page, so this covers what we could check around it."
                   : `${who} kept our checker out of the page itself, so this covers what we could check around it${score === null && !pending ? "" : ", including Google’s speed data"}.`
                 : report.score === null
@@ -481,15 +483,17 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
           <>
             <SectionTitle id="audit-priorities">What Google found on the page</SectionTitle>
             <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
-              {blocked.kind === "unavailable" ? "The server was too busy for our checker" : `${who} turned our checker away`}, but Google’s own test opened the page. It says whether each of these is there, not how good it is.
+              {blocked.kind === "disallowed" ? "The site’s robots.txt asks our checker not to read the page" : blocked.kind === "unavailable" ? "The server was too busy for our checker" : `${who} turned our checker away`}, but Google’s own test opened the page. It says whether each of these is there, not how good it is.
             </p>
             <GoogleChecks checks={googleChecks} />
           </>
         ) : blocked ? (
           <>
-            <SectionTitle id="audit-priorities">{blocked.kind === "unavailable" ? "The server asked us to come back later" : "Bot protection kept our checker out"}</SectionTitle>
+            <SectionTitle id="audit-priorities">{blocked.kind === "disallowed" ? "robots.txt keeps our checker out" : blocked.kind === "unavailable" ? "The server asked us to come back later" : "Bot protection kept our checker out"}</SectionTitle>
             <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
-              {blocked.kind === "unavailable"
+              {blocked.kind === "disallowed"
+                ? "Our checker obeys robots.txt, so it didn’t open the page: titles, headings, links and structured data weren’t checked. “What we couldn’t check” says how to let it in."
+                : blocked.kind === "unavailable"
                 ? "It said it was temporarily unavailable, so we couldn’t read the page’s content. Try again in a minute; if it keeps happening, search engines meet it too."
                 : `${who} answered our checker with a challenge instead of the page, so we couldn’t read its content: titles, headings, links and structured data. Google is usually let through (check with “Test live URL” in Search Console), but AI assistants’ crawlers, link previews and SEO tools often aren’t. Everything we could check around the page is here.`}
             </p>

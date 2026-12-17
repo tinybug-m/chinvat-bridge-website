@@ -10,7 +10,7 @@ export function reportSummary(report: AuditReport, link: string): string {
   const lines = [
     `SEO audit: ${report.finalUrl}`,
     report.blocked
-      ? `${report.score === null ? "Partial check, no score" : `Partial score: ${report.score}/100`}: ${report.blocked.kind === "unavailable" ? "the server was temporarily unavailable" : `${report.blocked.provider ? `${report.blocked.provider}'s bot protection` : "bot protection"} answered instead of the page`} (HTTP ${report.blocked.status}), ${date}`
+      ? `${report.score === null ? "Partial check, no score" : `Partial score: ${report.score}/100`}: ${report.blocked.kind === "disallowed" ? "robots.txt asks our checker not to read the page" : report.blocked.kind === "unavailable" ? "the server was temporarily unavailable" : `${report.blocked.provider ? `${report.blocked.provider}'s bot protection` : "bot protection"} answered instead of the page`}${report.blocked.status ? ` (HTTP ${report.blocked.status})` : ""}, ${date}`
       : report.score === null
         ? `No score, ${date}`
         : `Score: ${report.score}/100 (${result.label}), ${date}`,

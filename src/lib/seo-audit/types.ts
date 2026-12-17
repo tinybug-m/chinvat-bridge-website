@@ -133,8 +133,8 @@ export interface ScoreCap {
 
 /** Bot protection or a refusal answered instead of the page: what we saw, so the report can say so. */
 export interface Blocked {
-  /** "challenge": a bot check (JavaScript or CAPTCHA); "refused": 403 or a WAF block page; "rate-limited": 429; "unavailable": 503 with Retry-After (busy, come back later). */
-  kind: "challenge" | "refused" | "rate-limited" | "unavailable";
+  /** "challenge": a bot check (JavaScript or CAPTCHA); "refused": 403 or a WAF block page; "rate-limited": 429; "unavailable": 503 with Retry-After (busy, come back later); "disallowed": robots.txt asks our checker not to read it, so we didn't (status 0). */
+  kind: "disallowed" | "challenge" | "refused" | "rate-limited" | "unavailable";
   /** The service that answered, when its signature is recognisable (Cloudflare, Vercel, …). */
   provider: string | null;
   status: number;

@@ -25,6 +25,7 @@ export const dynamic = "force-dynamic";
 const CODE_PAGES = [
   { kind: "page" as const, path: "/tools/seo-audit", lastModified: null },
   { kind: "page" as const, path: "/tools/seo-audit/methodology", lastModified: METHOD_UPDATED },
+  { kind: "page" as const, path: "/tools/seo-audit/bot", lastModified: null },
   { kind: "page" as const, path: "/work", lastModified: null },
   // Unofficial concepts are noindex, so they are not listed.
   ...CASE_STUDIES.filter((c) => c.kind === "client").map((c) => ({ kind: "page" as const, path: `/work/${c.slug}`, lastModified: null })),

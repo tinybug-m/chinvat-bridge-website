@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
@@ -8,7 +9,9 @@ import type { Readable } from "node:stream";
 import type { TLSSocket } from "node:tls";
 import { SITE_URL } from "@/lib/constants";
 import { checkUrl, isPublicAddress } from "./url";
+import { BOT_TOKEN, type Politeness, type Purpose } from "./politeness";
 import type { RedirectHop } from "./types";
+import { botKey, signRequest } from "./web-bot-auth";
 
 /*
  * The audit's only way out to the internet. Every connection resolves its hostname through
@@ -25,13 +28,21 @@ import type { RedirectHop } from "./types";
  * tested on 14 Dec 2026 could not be audited; without it, all but one could, and no site that worked
  * before stopped working.
  */
-export const USER_AGENT = `ChinvatBridgeSEOAudit/1.0 (+${SITE_URL}/tools/seo-audit)`;
+export const USER_AGENT = `${BOT_TOKEN}/1.0 (+${SITE_URL}/tools/seo-audit/bot)`;
+
+/** The running audit's manners (politeness.ts): every request made inside `manners.run(…)` asks first. */
+export const manners = new AsyncLocalStorage<Politeness>();
 
 export class FetchFailure extends Error {
   constructor(
-    /** refused: the server dropped the connection without answering, usually bot protection. */
-    readonly code: "blocked" | "dns" | "timeout" | "network" | "refused" | "too_many_redirects" | "tls",
+    /**
+     * refused: the server dropped the connection without answering, usually bot protection.
+     * disallowed, unread, busy: we didn't ask, because of the site's robots.txt or a 429 (politeness.ts).
+     */
+    readonly code: "blocked" | "dns" | "timeout" | "network" | "refused" | "too_many_redirects" | "tls" | "disallowed" | "unread" | "busy",
     message: string,
+    /** disallowed: the address robots.txt keeps us from. */
+    readonly url?: string,
   ) {
     super(message);
   }
@@ -55,6 +66,8 @@ export interface FetchOptions {
   timeoutMs: number;
   accept?: string;
   method?: "GET" | "HEAD";
+  /** Why we ask; decides what robots.txt and a busy server mean for it. Default "sample". */
+  purpose?: Purpose;
 }
 
 export interface FetchResponse {
@@ -93,12 +106,25 @@ function decoder(encoding: string | undefined, source: Readable): Readable {
   }
 }
 
-/** One request, no redirects followed. */
-export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchResponse> {
+/** One request, no redirects followed, if the site's robots.txt lets our checker make it. */
+export async function fetchOnce(url: URL, options: FetchOptions): Promise<FetchResponse> {
+  const polite = manners.getStore();
+  // Private addresses are refused in request(), before robots.txt there could be asked for.
+  if (polite && checkUrl(new URL(url)).ok) {
+    const refusal = await polite.refusal(url, options.purpose ?? "sample");
+    if (refusal) throw new FetchFailure(refusal, refusal === "disallowed" ? "The site’s robots.txt asks our checker not to read this address." : "The site can’t take more requests now.", url.href);
+  }
+  const response = await send(url, options);
+  polite?.answered(url, response.status);
+  return response;
+}
+
+function send(url: URL, options: FetchOptions): Promise<FetchResponse> {
   const checked = checkUrl(new URL(url));
   if (!checked.ok) return Promise.reject(new FetchFailure("blocked", checked.reason));
   const started = performance.now();
   let connected: number | null = null;
+  const key = botKey();
   const transport = url.protocol === "https:" ? https : http;
 
   return new Promise((resolve, reject) => {
@@ -120,6 +146,7 @@ export function fetchOnce(url: URL, options: FetchOptions): Promise<FetchRespons
           Accept: options.accept ?? "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
           "Accept-Encoding": "gzip, deflate, br",
           "Accept-Language": "en-GB,en;q=0.8",
+          ...(key ? signRequest(url, new URL(SITE_URL).origin, key) : {}),
         },
         agent: false,
       },

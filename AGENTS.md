@@ -100,6 +100,8 @@ push it to `main` when it is finished, then remove the folder and update the mai
   gets no score; `crawlers.ts` the AI crawlers; `schema-rules.ts` Google's rich-result requirements;
   `methodology.ts` documents every finding id, and a test fails when one is missing). Severity says certainty:
   fail = confirmed problem, warn = recommendation, info = note, unverified = couldn't check (never scored).
+  `politeness.ts` makes our own checker obey robots.txt, Crawl-delay and 429, and `web-bot-auth.ts` signs its requests
+  (`WEB_BOT_AUTH_PRIVATE_KEY`); `/tools/seo-audit/bot` tells site owners so and must stay true, as Cloudflare's approval rests on it.
   Speed comes from PageSpeed Insights (`PAGESPEED_API_KEY`). An audit run is remembered in the tab's journey
   (`components/site/journey.ts`) so the contact form can mention it. Tests: `tests/unit/seo-audit*.test.mjs`.
 - **Windy Pup** (`docs/WINDY_PUP.md`): the dog and its chat, the homepage's hero (`/windy-pup` redirects

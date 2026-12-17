@@ -38,7 +38,7 @@ export const METHOD_SECTIONS: MethodSection[] = [
         ids: ["blocked"],
         name: "Bot protection",
         judged:
-          "When Cloudflare, Vercel, AWS WAF, DataDome, Imperva, Sucuri, HUMAN or Akamai answers with a challenge or block page (recognised by their headers or page text), or the server answers 403 or 429, we don't read the response as the page. Checks that need the page are skipped; the site-wide checks and Google's speed data still run and give a partial score, which can't rate “Good” (no score at all without speed data). Protection services verify search crawlers by IP address and usually let them through, so this is reported as not checked, never as a failure.",
+          "When Cloudflare, Vercel, AWS WAF, DataDome, Imperva, Sucuri, HUMAN or Akamai answers with a challenge or block page (recognised by their headers or page text), or the server answers 403 or 429, we don't read the response as the page. Nor do we open a page whose robots.txt disallows our checker (ChinvatBridgeSEOAudit, else the rules for every crawler). Checks that need the page are skipped; the site-wide checks and Google's speed data still run and give a partial score, which can't rate “Good” (no score at all without speed data). Protection services verify search crawlers by IP address and usually let them through, so this is reported as not checked, never as a failure.",
         source: { label: "Google: URL Inspection tool", href: "https://support.google.com/webmasters/answer/9012289" },
       },
       {

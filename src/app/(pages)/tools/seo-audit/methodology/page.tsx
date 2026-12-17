@@ -41,7 +41,7 @@ const LIMITS = [
   { title: "Our server, not Google's", body: "Response times are measured once from our server. Firewalls may treat our request differently from Googlebot's, which is why bot protection is reported as not checked." },
   { title: "Permission, not access", body: "robots.txt says what a crawler is allowed to do. Whether a firewall lets it through can only be seen by the crawler itself, so the audit never claims a crawler can reach a page." },
   { title: "Eligibility, not a guarantee", body: "Structured data with every required property can earn a rich result; Google decides whether to show one. Nothing here measures rankings." },
-  { title: "Nothing stored", body: "Reports aren't saved. A shareable link runs the audit again. Each visitor and each audited site can be checked a limited number of times per hour." },
+  { title: "Reports aren't kept", body: "We keep a short record of each audit (the address, the score and when), not the report. A shareable link runs the audit again. Each visitor and each audited site can be checked a limited number of times per hour." },
 ];
 
 const ROLE_LABEL = { search: "Search", user: "Fetches when someone asks", training: "Model training" } as const;

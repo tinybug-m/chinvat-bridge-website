@@ -4,11 +4,12 @@ import { detectBlock } from "./challenge";
 import { auditFindings, classifyLink, robotsState, schemaNodes, type LinkOutcome, type SampledPage, type SiteSignals } from "./checks";
 import { crawlerAccess } from "./crawlers";
 import { googleDirectives, keepsOut } from "./directives";
-import { decodeBody, fetchFollowing, fetchOnce, FetchFailure, type FetchResponse } from "./fetch";
+import { decodeBody, fetchFollowing, fetchOnce, FetchFailure, manners, type FetchResponse } from "./fetch";
 import { readPage, type ParsedPage } from "./page";
+import { BOT_TOKEN, Politeness, type RobotsAnswer } from "./politeness";
 import { parseRobots } from "./robots";
 import { scoreReport } from "./report";
-import type { AuditReport, AuditStage, PageFacts } from "./types";
+import type { AuditReport, AuditStage, Blocked, PageFacts } from "./types";
 import { checkUrl, withoutTracking } from "./url";
 
 /*
@@ -16,7 +17,7 @@ import { checkUrl, withoutTracking } from "./url";
  * http:// and www twins, a made-up address (does a missing page answer 404?), the canonical target,
  * the og:image, and a sample of the page's links, the first few internal ones read as pages so titles
  * and descriptions can be compared across the site; then the checks. Every fetch goes through ./fetch, which
- * refuses private addresses. Bounded throughout: sizes, timeouts and the number of links tested.
+ * refuses private addresses and asks ./politeness first (robots.txt, Crawl-delay, 429). Bounded throughout: sizes, timeouts and the number of links tested.
  * When bot protection answers instead of the page (./challenge), the page is not read: the site-wide
  * checks that could still be made are reported, and Google's speed data, when it comes, gives a
  * partial score (report.ts withPerformance, score.ts partialScore).
@@ -161,7 +162,7 @@ async function readSitemapSignal(candidates: { url: string; source: "robots" | "
   for (const candidate of candidates) {
     const target = checkUrl(new URL(candidate.url));
     if (!target.ok) continue;
-    const fetched = await settle(fetchFollowing(target.url, { maxBytes: 10_000_000, timeoutMs: 10_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5" }));
+    const fetched = await settle(fetchFollowing(target.url, { maxBytes: 10_000_000, timeoutMs: 10_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5", purpose: "page" }));
     if (!fetched) continue;
     // A refusal or challenge says nothing about whether the sitemap exists; a 404 says it doesn't.
     if (detectBlock(fetched.response.status, fetched.response.headers, fetched.response.status >= 400 ? decodeBody(fetched.response) : "") || fetched.response.status === 401) {
@@ -209,7 +210,7 @@ async function sitemapUrls(sitemap: SiteSignals["sitemap"], xml: string | null, 
   let urls = sitemap.kind === "urlset" ? locs(xml) : [];
   if (sitemap.kind === "index") {
     const child = locs(xml).map(publicUrl).find((u): u is URL => u !== null);
-    const fetched = child ? await settle(fetchFollowing(child, { maxBytes: 10_000_000, timeoutMs: 8_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5" })) : null;
+    const fetched = child ? await settle(fetchFollowing(child, { maxBytes: 10_000_000, timeoutMs: 8_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5", purpose: "page" })) : null;
     if (fetched && fetched.response.status < 300) {
       let body: Buffer | null = fetched.response.body;
       if (body[0] === 0x1f && body[1] === 0x8b) {
@@ -331,9 +332,31 @@ export class AuditError extends Error {
   }
 }
 
-export async function runAudit(target: URL, onStage: (stage: AuditStage) => void): Promise<AuditReport> {
+/** A site's robots.txt for our own use (politeness.ts). */
+async function robotsFor(origin: string): Promise<RobotsAnswer> {
+  try {
+    const { response } = await fetchFollowing(new URL(`${origin}/robots.txt`), { maxBytes: 512_000, timeoutMs: 5_000, maxHops: 4, accept: "text/plain,*/*;q=0.5", purpose: "robots" });
+    if (response.status === 429 || response.status >= 500) return "unread";
+    return response.status < 300 ? parseRobots(decodeBody(response)) : null;
+  } catch (error) {
+    // No such domain: let the request itself find that out, so a dead link is still reported as dead.
+    return error instanceof FetchFailure && error.code === "dns" ? null : "unread";
+  }
+}
+
+/** Stands in for the page when robots.txt asks us not to read it: no request was made. */
+const unrequested = (url: string): FetchResponse => ({ url, status: 0, headers: {}, robotsHeaders: [], body: Buffer.alloc(0), truncated: false, transferBytes: 0, ttfbMs: 0, totalMs: 0 });
+
+/** Audits the page at `target`, obeying the robots.txt of every site it asks. */
+export function runAudit(target: URL, onStage: (stage: AuditStage) => void): Promise<AuditReport> {
+  const polite = new Politeness(robotsFor);
+  return manners.run(polite, () => audit(target, onStage, polite));
+}
+
+async function audit(target: URL, onStage: (stage: AuditStage) => void, polite: Politeness): Promise<AuditReport> {
   onStage("page");
   let main: Awaited<ReturnType<typeof fetchFollowing>>;
+  let disallowed = false;
   try {
     main = await fetchFollowing(target, PAGE);
     // One server error may be a hiccup, and it would cap the score: ask again before calling it a fault.
@@ -342,13 +365,17 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
       main = (await settle(fetchFollowing(target, PAGE))) ?? main;
     }
   } catch (error) {
-    if (error instanceof FetchFailure) throw new AuditError(error.code, error.message);
-    throw new AuditError("network", "The site could not be reached.");
+    if (!(error instanceof FetchFailure)) throw new AuditError("network", "The site could not be reached.");
+    if (error.code !== "disallowed") throw new AuditError(error.code, error.message);
+    disallowed = true;
+    main = { response: unrequested(error.url ?? target.href), hops: [] };
   }
   const { response, hops } = main;
   const finalUrl = new URL(response.url);
   const html = isHtml(response) ? decodeBody(response) : null;
-  const blocked = detectBlock(response.status, response.headers, html ?? "");
+  const blocked: Blocked | null = disallowed
+    ? { kind: "disallowed", provider: null, status: 0, evidence: [`robots.txt on ${finalUrl.host} disallows ${finalUrl.pathname} for ${BOT_TOKEN}`] }
+    : detectBlock(response.status, response.headers, html ?? "");
   // A challenge page is not the page: never read it as content.
   const page = html !== null && !blocked ? readPage(html, finalUrl.href) : null;
 
@@ -357,13 +384,14 @@ export async function runAudit(target: URL, onStage: (stage: AuditStage) => void
   const robotsUrl = `${origin}/robots.txt`;
   const twin = twinHost(finalUrl.hostname);
 
-  const robotsPromise = settle(fetchFollowing(new URL(robotsUrl), { maxBytes: 512_000, timeoutMs: 6_000, maxHops: 4, accept: "text/plain,*/*;q=0.5" }));
+  const robotsPromise = settle(fetchFollowing(new URL(robotsUrl), { maxBytes: 512_000, timeoutMs: 6_000, maxHops: 4, accept: "text/plain,*/*;q=0.5", purpose: "robots" }));
   const httpPromise =
-    finalUrl.protocol === "https:" ? settle(fetchOnce(new URL(`http://${finalUrl.host}${finalUrl.pathname}${finalUrl.search}`), SMALL)) : Promise.resolve(null);
-  const twinPromise = twin ? settle(fetchFollowing(new URL(`${finalUrl.protocol}//${twin}/`), { ...SMALL, maxHops: 4 })) : Promise.resolve(null);
+    finalUrl.protocol === "https:" ? settle(fetchOnce(new URL(`http://${finalUrl.host}${finalUrl.pathname}${finalUrl.search}`), { ...SMALL, purpose: "page" })) : Promise.resolve(null);
+  const twinPromise = twin ? settle(fetchFollowing(new URL(`${finalUrl.protocol}//${twin}/`), { ...SMALL, maxHops: 4, purpose: "page" })) : Promise.resolve(null);
   const sample = page ? linkSample(page, finalUrl.href) : [];
   const toRead = new Set(sample.filter((l) => l.internal).slice(0, PAGE_SAMPLE.count).map((l) => l.url));
   const samplingUntil = performance.now() + SAMPLING_BUDGET_MS;
+  polite.sampleUntil = samplingUntil;
   const linksPromise = pool(sample, LINK_SAMPLE.concurrency, async (link) => ({ ...link, ...(toRead.has(link.url) ? await samplePage(link.url) : { ...(await checkLink(link.url)), page: null }) }), samplingUntil);
   const missingPromise = page ? probeMissing(origin) : Promise.resolve(null);
   const canonicalPromise = page ? readCanonical(page, response.headers.link, finalUrl) : Promise.resolve(null);

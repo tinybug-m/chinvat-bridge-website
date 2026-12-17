@@ -7,6 +7,8 @@
 export interface RobotsGroup {
   agents: string[];
   rules: { allow: boolean; path: string }[];
+  /** Crawl-delay in seconds. Google ignores it; our own checker doesn't (politeness.ts). */
+  delay?: number;
 }
 
 export interface Robots {
@@ -36,6 +38,10 @@ export function parseRobots(text: string): Robots {
       lastWasAgent = false;
       // An empty Disallow allows everything: no rule.
       if (current && value) current.rules.push({ allow: field === "allow", path: value });
+    } else if (field === "crawl-delay") {
+      lastWasAgent = false;
+      const seconds = Number(value);
+      if (current && value && Number.isFinite(seconds) && seconds > 0) current.delay = seconds;
     } else if (field === "sitemap") {
       if (value) sitemaps.push(value);
     } else {
@@ -60,12 +66,16 @@ function ruleMatches(pattern: string, path: string): boolean {
  * (a "Googlebot-News" group beats a "Googlebot" group, and only one of them applies), else the `*` groups.
  * Groups naming the same agent are combined, as Google does.
  */
-function rulesFor(robots: Robots, agent: string): RobotsGroup["rules"] {
+function groupsFor(robots: Robots, agent: string): RobotsGroup[] {
   const match = (g: RobotsGroup) => Math.max(0, ...g.agents.filter((a) => a !== "*" && agent.startsWith(a)).map((a) => a.length));
   const best = Math.max(0, ...robots.groups.map(match));
-  const chosen = best > 0 ? robots.groups.filter((g) => match(g) === best) : robots.groups.filter((g) => g.agents.includes("*"));
-  return chosen.flatMap((g) => g.rules);
+  return best > 0 ? robots.groups.filter((g) => match(g) === best) : robots.groups.filter((g) => g.agents.includes("*"));
 }
+
+const rulesFor = (robots: Robots, agent: string) => groupsFor(robots, agent).flatMap((g) => g.rules);
+
+/** The longest Crawl-delay asked of `agent`, in seconds; 0 when none is. */
+export const crawlDelay = (robots: Robots, agent: string) => Math.max(0, ...groupsFor(robots, agent.toLowerCase()).map((g) => g.delay ?? 0));
 
 /** True when some group names `agent` or a shorter token it starts with (not counting `*`). */
 export function namesAgent(robots: Robots, agent: string): boolean {
