@@ -1,4 +1,5 @@
 import "server-only";
+import { getPlans } from "@/data/pricing";
 import { getSiteChrome } from "@/lib/content/read";
 import { EVENT_DELTA, EVENT_DONE, EVENT_ERROR, EVENT_MOOD, MAX_BODY_BYTES, chatRequestSchema, type WindyEvent } from "@/lib/windy-pop/chat-schema";
 import { classifyError } from "@/lib/windy-pop/errors";
@@ -68,7 +69,9 @@ export async function POST(request: Request) {
   let systemPrompt = FALLBACK_PROMPT;
   if (!mock) {
     try {
-      systemPrompt = buildSystemPrompt(await getSiteChrome());
+      // The SEO plans are optional: without them Windy simply states no prices.
+      const [chrome, plans] = await Promise.all([getSiteChrome(), getPlans().catch(() => [])]);
+      systemPrompt = buildSystemPrompt(chrome, plans);
     } catch {
       console.error("[windy-pop] site content unavailable, using fallback prompt");
     }

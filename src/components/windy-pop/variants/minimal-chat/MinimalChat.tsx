@@ -19,7 +19,7 @@ const SUGGESTIONS = [
   { label: "What does AI integration involve?", need: "AI & Automation" },
   { label: "Automating repetitive work", need: "Workflows" },
   { label: "Custom software or a client portal", need: "Software & Web" },
-  { label: "Technical SEO", need: "SEO & Growth" },
+  { label: "Why isn’t my site showing on Google?", need: "SEO & Growth" },
   { label: "How pricing works", need: "" },
 ];
 
