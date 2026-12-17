@@ -96,6 +96,8 @@ export interface PerformanceReport {
   opportunities: { title: string; savings: string | null }[];
   /** Lighthouse SEO audits this page fails, e.g. uncrawlable links. */
   seoIssues?: { id: string; title: string }[];
+  /** Every Lighthouse SEO audit that gave an answer, in plain words (lib/seo-audit/google-checks.ts). */
+  seoChecks?: GoogleCheck[];
   /**
    * What Lighthouse says may keep the rendered page out of search (its is-crawlable audit), null when it
    * found nothing. Absent when the audit didn't run or complete, which says nothing either way.
@@ -103,6 +105,13 @@ export interface PerformanceReport {
   indexing?: RenderedIndexing | null;
   /** Lighthouse met bot protection instead of the page: no lab scores, only real visitors' data. */
   labBlocked?: boolean;
+}
+
+/** One Lighthouse SEO audit as a plain statement. */
+export interface GoogleCheck {
+  id: string;
+  passed: boolean;
+  title: string;
 }
 
 /** Lighthouse's is-crawlable audit on the rendered page, when it reports a restriction. */

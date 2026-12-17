@@ -7,7 +7,7 @@ import { ButtonLink } from "@/components/system/Button";
 import { Chevron, Fold } from "./Fold";
 import { cn } from "@/lib/utils";
 import { CATEGORIES, isScored, listTitles, verdict } from "@/lib/seo-audit/score";
-import type { AuditReport, CategoryKey, CrawlerAccess, Finding, Metric, PerformanceReport, Severity } from "@/lib/seo-audit/types";
+import type { AuditReport, CategoryKey, CrawlerAccess, Finding, GoogleCheck, Metric, PerformanceReport, Severity } from "@/lib/seo-audit/types";
 import { reportSummary } from "./summary";
 
 /*
@@ -180,8 +180,8 @@ function LighthouseStrip({ state, onRetry }: { state: PerformanceState; onRetry?
   if (state.status === "running") {
     return (
       <p role="status" className="mt-8 flex items-center gap-3 text-small text-ink-soft">
-        <span aria-hidden className="size-2 animate-pulse rounded-full bg-saffron-500 motion-reduce:animate-none" />
-        Google Lighthouse is testing the page on a phone. Usually 20–60 seconds.
+        <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-cobalt-700 motion-reduce:animate-pulse" />
+        First results are in. Google’s speed test is still running, and the score follows it.
       </p>
     );
   }
@@ -216,6 +216,24 @@ function LighthouseStrip({ state, onRetry }: { state: PerformanceState; onRetry?
         ))}
       </dl>
     </div>
+  );
+}
+
+/** What Google's test says about a page our checker couldn't open: every check, passed or not. */
+function GoogleChecks({ checks }: { checks: GoogleCheck[] }) {
+  return (
+    <ul className="mt-6 grid list-none grid-cols-1 border-b border-line lg:grid-cols-2 lg:gap-x-6">
+      {checks.map((c) => {
+        const s = SEVERITY[c.passed ? "pass" : "warn"];
+        return (
+          <li key={c.id} className="flex items-center gap-4 border-t border-line py-4">
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", s.mark)} />
+            <span className="min-w-0 flex-1 text-body text-pretty text-ink">{c.title}</span>
+            <span className={cn("shrink-0 font-label text-label uppercase", s.text)}>{s.label}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -372,6 +390,8 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
   // "Good" and "Excellent" only when the checks behind them were made: otherwise the number shows without a verdict.
   const result = verdict(report);
   const incomplete = !blocked && score !== null && !result.firm;
+  // Google's test often gets into a page we couldn't: its checks then lead, and the block is a short note.
+  const googleChecks = blocked && performance.status === "done" && !performance.performance.labBlocked ? (performance.performance.seoChecks ?? []) : [];
   const who = blocked?.provider ? `${blocked.provider}’s bot protection` : "The site’s bot protection";
   // A blocked page shows only the categories something could be checked in.
   const shown = report.categories.filter((c) => isScored(c.key) && (!blocked || c.score !== null || (c.key === "performance" && pending)));
@@ -457,7 +477,15 @@ export function AuditReportView({ report, performance, onRetry }: { report: Audi
 
       {/* What to fix */}
       <section aria-labelledby="audit-priorities" className="mt-section">
-        {blocked ? (
+        {blocked && googleChecks.length > 0 ? (
+          <>
+            <SectionTitle id="audit-priorities">What Google found on the page</SectionTitle>
+            <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">
+              {blocked.kind === "unavailable" ? "The server was too busy for our checker" : `${who} turned our checker away`}, but Google’s own test opened the page. It says whether each of these is there, not how good it is.
+            </p>
+            <GoogleChecks checks={googleChecks} />
+          </>
+        ) : blocked ? (
           <>
             <SectionTitle id="audit-priorities">{blocked.kind === "unavailable" ? "The server asked us to come back later" : "Bot protection kept our checker out"}</SectionTitle>
             <p className="mt-3 max-w-measure text-body text-pretty text-ink-soft">

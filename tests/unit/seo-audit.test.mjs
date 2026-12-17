@@ -250,6 +250,18 @@ test("PageSpeed: Lighthouse SEO failures are reported under Technical and replac
   for (const id of Object.keys(findings)) assert.ok(PSI_FINDING_IDS.has(id), id);
 });
 
+test("PageSpeed: every SEO audit with an answer is listed in plain words, failures first", async () => {
+  const { googleChecks } = await import("../../src/lib/seo-audit/google-checks.ts");
+  const refs = ["document-title", "meta-description", "canonical", "image-alt", "structured-data", "brand-new"].map((id) => ({ id, weight: id === "structured-data" ? 0 : 1 }));
+  const audits = { "document-title": { score: 1 }, "meta-description": { score: 0 }, canonical: { score: null }, "structured-data": { score: 1 }, "brand-new": { score: 1, title: "A new audit" } };
+  assert.deepEqual(googleChecks({ categories: { seo: { auditRefs: refs } }, audits }), [
+    { id: "meta-description", passed: false, title: "The page has no description for search results" },
+    { id: "document-title", passed: true, title: "The page has a title" },
+    { id: "brand-new", passed: true, title: "A new audit" },
+  ]);
+  assert.deepEqual(googleChecks(undefined), []);
+});
+
 test("deeper checks: certificate, analytics, tap-to-call, local markup, images, duplicates at other addresses", () => {
   const day = 24 * 60 * 60 * 1000;
   const html = HTML.replace("<p>", '<p>Call 01204 534455. Unit 4, Bolton BL1 2AB. © 2011 Example. ').replace('<img src="a.jpg" alt="A"', '<img src="/img/slidebg1.jpg" alt="slidebg1"');

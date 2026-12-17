@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/system/Button";
 import { track } from "@/components/site/Analytics";
-import { cn } from "@/lib/utils";
 import type { AuditEvent, AuditReport, AuditStage } from "@/lib/seo-audit/types";
+import { AuditProgress } from "./AuditProgress";
 import { AuditReportView, type PerformanceState } from "./AuditReport";
 
 /*
  * The audit form and its live progress. Posts to /api/seo-audit and reads the newline-delimited JSON
- * stream as it arrives: the stages light up, the report renders as soon as the crawl is done, and
+ * stream as it arrives: the progress panel (AuditProgress) shows each step, the report renders as soon as the crawl is done, and
  * PageSpeed results fold in when Google answers. The audited address goes into ?url= so the page
  * can be shared; opening such a link runs the audit again (people only, never crawlers), unless this
  * tab audited the same address in the last half hour: then the saved result shows at once (a refresh
@@ -18,16 +18,9 @@ import { AuditReportView, type PerformanceState } from "./AuditReport";
 
 type State =
   | { status: "idle" }
-  | { status: "running"; stage: AuditStage; report: AuditReport | null; performance: PerformanceState }
+  | { status: "running"; target: string; runId: number; stage: AuditStage; report: AuditReport | null; performance: PerformanceState }
   | { status: "done"; report: AuditReport; performance: PerformanceState }
   | { status: "error"; message: string };
-
-const STAGES: { key: AuditStage; label: string }[] = [
-  { key: "page", label: "Fetching the page as a crawler sees it" },
-  { key: "site", label: "Reading robots.txt and the sitemap, testing links" },
-  { key: "analyse", label: "Running the checks" },
-  { key: "performance", label: "Measuring speed with Google PageSpeed Insights" },
-];
 
 const SAVED_FOR_MS = 30 * 60 * 1000;
 const savedKey = (target: string) => `seo-audit:v2:${target.trim().toLowerCase()}`;
@@ -66,10 +59,12 @@ export function SeoAuditTool() {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
+    // A new clock for each run.
+    const runId = Date.now();
     setUrl(target);
     setSavedAt(null);
     targetRef.current = target;
-    setState({ status: "running", stage: "page", report: null, performance: { status: "idle" } });
+    setState({ status: "running", target, runId, stage: "page", report: null, performance: { status: "idle" } });
 
     let response: Response;
     try {
@@ -105,11 +100,11 @@ export function SeoAuditTool() {
       switch (event.type) {
         case "stage":
           if (event.stage === "performance") performance = { status: "running" };
-          setState({ status: "running", stage: event.stage, report, performance });
+          setState({ status: "running", target, runId, stage: event.stage, report, performance });
           break;
         case "report":
           report = event.report;
-          setState({ status: "running", stage: "performance", report, performance });
+          setState({ status: "running", target, runId, stage: "performance", report, performance });
           break;
         case "performance":
           report = event.report;
@@ -233,7 +228,7 @@ export function SeoAuditTool() {
         ) : null}
       </form>
 
-      {running ? <Progress stage={state.stage} reportReady={Boolean(state.report)} /> : null}
+      {running ? <AuditProgress key={state.runId} stage={state.stage} target={state.target} /> : null}
 
       {state.status === "done" && savedAt !== null ? (
         <div className="mt-10 flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between print:hidden">
@@ -250,31 +245,6 @@ export function SeoAuditTool() {
         {state.status === "running" && state.report ? <AuditReportView report={state.report} performance={state.performance} onRetry={() => void run(targetRef.current)} /> : null}
         {state.status === "done" ? <AuditReportView report={state.report} performance={state.performance} onRetry={() => void run(targetRef.current)} /> : null}
       </div>
-    </div>
-  );
-}
-
-function Progress({ stage, reportReady }: { stage: AuditStage; reportReady: boolean }) {
-  const current = STAGES.findIndex((s) => s.key === stage);
-  if (reportReady) return null;
-  return (
-    <div role="status" className="mt-10 border-t border-line print:hidden">
-      <p className="sr-only">{STAGES[current]?.label}</p>
-      <ul aria-hidden className="list-none">
-        {STAGES.map((s, i) => (
-          <li key={s.key} className="flex items-center gap-4 border-b border-line py-4">
-            <span
-              className={cn(
-                "relative h-px w-10 shrink-0 overflow-hidden bg-line",
-                i < current && "bg-ink",
-              )}
-            >
-              {i === current ? <span className="absolute inset-y-0 left-0 w-full origin-left animate-[seo-audit-draw_1.2s_var(--ease-drawn)_infinite] bg-cobalt-700 motion-reduce:animate-none" /> : null}
-            </span>
-            <span className={cn("text-body", i < current ? "text-ink" : i === current ? "font-medium text-ink" : "text-ink-muted")}>{s.label}</span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

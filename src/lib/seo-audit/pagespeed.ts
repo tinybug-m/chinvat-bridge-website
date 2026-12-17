@@ -1,6 +1,7 @@
 import "server-only";
 import { lighthouseMetChallenge } from "./challenge";
 import { renderedIndexing } from "./directives";
+import { googleChecks } from "./google-checks";
 import type { Metric, PerformanceReport } from "./types";
 
 /*
@@ -118,6 +119,7 @@ export async function runPageSpeed(url: string, signal?: AbortSignal): Promise<P
   return {
     strategy: "mobile",
     seoIssues,
+    seoChecks: googleChecks(lighthouse),
     ...(indexing !== undefined ? { indexing } : {}),
     scores: {
       performance: pct(lighthouse?.categories?.performance?.score),

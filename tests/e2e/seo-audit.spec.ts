@@ -78,3 +78,31 @@ test("a problem outside the score is marked as such", async ({ page }) => {
   await expect(report.getByText(/1 more not scored/)).toBeVisible();
   await expect(report.getByRole("region", { name: "What to fix" })).toContainText("Problem · not scored");
 });
+
+test("a page only Google could open leads with what Google found", async ({ page }) => {
+  const blocked: Blocked = { kind: "challenge", provider: "Cloudflare", status: 403, evidence: [] };
+  const seoChecks = [{ id: "meta-description", passed: false, title: "The page has no description for search results" }, { id: "document-title", passed: true, title: "The page has a title" }];
+  const report = await show(page, [], { blocked, performance: { ...FAST, seoChecks } });
+  const found = report.getByRole("region", { name: "What Google found on the page" });
+  await expect(found.getByRole("listitem")).toHaveText([/no description.*Improve/, /has a title.*Passed/]);
+  await expect(report.getByRole("heading", { name: "Bot protection kept our checker out" })).toHaveCount(0);
+});
+
+test("the progress panel keeps moving while the audit runs, and goes when it ends", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/seo-audit", async (route) => {
+    await held;
+    await route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify({ type: "error", code: "x", message: "Stopped." })}\n{"type":"done"}\n` });
+  });
+  await page.goto("/tools/seo-audit");
+  await page.getByLabel("Website address").fill("https://www.example.com/page");
+  await page.getByRole("button", { name: "Run the audit" }).click();
+  const panel = page.locator("[data-audit-progress]");
+  await expect(panel.getByText("Auditing example.com", { exact: true })).toBeInViewport();
+  await expect(panel.getByRole("status")).toHaveText("Step 1 of 4: Opening the website");
+  await expect(panel.getByText("0:02", { exact: true })).toBeVisible();
+  release();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText("Stopped.")).toBeVisible();
+});

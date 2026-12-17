@@ -122,17 +122,12 @@
   }
 }
 
-/* SEO audit progress: the current stage's line drawing on, over and over (components/seo-audit). */
-@keyframes seo-audit-draw {
+/* SEO audit progress: light passing along the bar, so it is seen to be working (components/seo-audit). */
+@keyframes seo-audit-sweep {
   from {
-    transform: scaleX(0);
-  }
-  70% {
-    transform: scaleX(1);
-    opacity: 1;
+    transform: translateX(-100%);
   }
   to {
-    transform: scaleX(1);
-    opacity: 0;
+    transform: translateX(300%);
   }
 }
