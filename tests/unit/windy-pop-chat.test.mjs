@@ -73,12 +73,12 @@ test("prompt includes services, rules, concept/client wording, never Ltd", () =>
   assert.match(p, /Widget Wrangling/);
   assert.match(p, /alpha, beta/);
   assert.match(p, /team@example\.com/);
-  assert.match(p, /you may state only the SEO plan prices listed under "SEO plans" below/);
+  assert.match(p, /state only the SEO plan prices under "SEO plans", exactly as written/);
   assert.match(p, /Never state or estimate any other price, quote, discount or timeline/);
-  assert.match(p, /Never promise guarantees, client results or testimonials/);
+  assert.match(p, /Never promise guarantees, results or testimonials/);
   assert.match(p, /DreamCo: a design concept, NOT a client/);
   assert.match(p, /RealCo: client project/);
-  assert.match(p, /Discover, Define, Build, Improve/);
+  assert.match(p, /Process:\n- Discover: Look around\./);
   assert.ok(!/\bLtd\b/.test(p) || /never write "Ltd"/.test(p));
   assert.ok(!/\bLtd\b/.test(FALLBACK_PROMPT));
   assert.match(FALLBACK_PROMPT, /Do not describe specific services/);
@@ -172,7 +172,7 @@ const PLANS = [
 ];
 
 test("prompt quotes only the published SEO plans, and no prices when there are none", () => {
-  assert.equal(planLines(PLANS), "- Starter: £299 a month, excluding tax. Content: 8 assets / mo.\n- Growth: £499 a month, excluding tax.");
+  assert.equal(planLines(PLANS), "- Starter: £299 a month ex. tax. Content: 8 assets / mo.\n- Growth: £499 a month ex. tax.");
   assert.equal(planLines([]), null);
   const withPlans = buildSystemPrompt(chrome, PLANS);
   assert.match(withPlans, /SEO plans, as published at \/pricing \(the only prices you may state\):\n- Starter: £299 a month/);
@@ -184,26 +184,26 @@ test("prompt quotes only the published SEO plans, and no prices when there are n
 
 test("prompt asks for a next step, the free audit, plain yes/no, the visitor's language and a non-empty reply", () => {
   const p = buildSystemPrompt(chrome);
-  assert.match(p, /End every reply with one concrete next step/);
+  assert.match(p, /End with one fitting next step/);
   assert.match(p, /"Send this conversation to the team" button under the chat/);
-  assert.match(p, /\/tools\/seo-audit, the free SEO audit/);
-  assert.match(p, /Answer a yes-or-no question with a clear yes or no first/);
+  assert.match(p, /\/tools\/seo-audit \(free\), only if they mention Google/);
+  assert.match(p, /Yes-or-no questions: answer yes or no first/);
   assert.match(p, /ask one qualifying question/);
   assert.match(p, /Reply in the visitor's language/);
-  assert.match(p, /never reply with nothing/);
+  assert.match(p, /Never reply with nothing/);
   assert.match(FALLBACK_PROMPT, /Send this conversation to the team/);
 });
 
 test("FAQ holds the site's facts and the owner's decisions, and never a city or invented price", () => {
   assert.ok(buildSystemPrompt(chrome).includes(FAQ));
-  assert.match(FAQ, /cancel at any time with 30 days' notice/);
-  assert.match(FAQ, /\/tools\/seo-audit checks a page/);
-  assert.match(FAQ, /Websites, Shopify and WordPress: yes/);
-  assert.match(FAQ, /do not name a city/);
-  assert.match(FAQ, /Do not offer or rule out meeting in person/);
-  assert.match(FAQ, /do not call any of these free or fixed/);
-  assert.match(FAQ, /do not claim either way/);
-  assert.match(FAQ, /Not offered: logo and brand identity design, social media management and paid advertising/);
+  assert.match(FAQ, /no long-term contract, 30 days' notice/);
+  assert.match(FAQ, /\/tools\/seo-audit: checks a page/);
+  assert.match(FAQ, /Yes to Shopify and WordPress/);
+  assert.match(FAQ, /name no city/);
+  assert.match(FAQ, /Neither offer nor rule out meeting in person/);
+  assert.match(FAQ, /Call nothing free or fixed/);
+  assert.match(FAQ, /claim neither way/);
+  assert.match(FAQ, /Not offered: logos and brand identity, social media management, paid ads/);
   assert.doesNotMatch(FAQ, /£|London|guarantee (?:a|first)/);
 });
 
