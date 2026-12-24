@@ -60,3 +60,19 @@ export function journeyLines(journey: JourneyInput | undefined): string[] {
     ...(audit ? [audit] : []),
   ];
 }
+
+/** Nobody reads the greeting, picks a topic, writes and fills in details in under three seconds. */
+const MIN_ELAPSED = 3000;
+const SPAM_NOTE = "Possible spam, not emailed: ";
+
+/**
+ * Why a message looks like a bot's, or "". Such a message is still kept, with this as the first line of its
+ * journey: a browser can fill the hidden field for a real customer, and a dropped message is never missed.
+ */
+export function spamNote(website: unknown, elapsed: unknown): string {
+  if (website) return `${SPAM_NOTE}the form's hidden field was filled in.`;
+  if (typeof elapsed !== "number" || elapsed < MIN_ELAPSED) return `${SPAM_NOTE}it was sent within three seconds.`;
+  return "";
+}
+
+export const isPossibleSpam = (journey: string | null) => !!journey?.startsWith(SPAM_NOTE);

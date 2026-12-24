@@ -3,7 +3,7 @@
 // so its edge cases are checked here.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hostName, journeyLines, sitePath } from "../../src/lib/enquiry-journey.ts";
+import { hostName, isPossibleSpam, journeyLines, sitePath, spamNote } from "../../src/lib/enquiry-journey.ts";
 
 test("sitePath keeps site paths and plain query strings", () => {
   assert.equal(sitePath("/services/seo"), "/services/seo");
@@ -46,4 +46,11 @@ test("journeyLines names the first page, its source and the page before contact"
   assert.deepEqual(journeyLines({ entry: "/pricing", previous: "/pricing" }), ["First page: /pricing (direct or unknown)"]);
   assert.deepEqual(journeyLines({ entry: "//evil.example" }), []);
   assert.deepEqual(journeyLines(undefined), []);
+});
+
+test("a message that looks like a bot's gets a note that marks it, and a person's gets none", () => {
+  assert.equal(spamNote("", 60_000), "");
+  for (const note of [spamNote("example.com", 60_000), spamNote("", 500), spamNote("", undefined)]) assert.ok(isPossibleSpam(`${note}\nFirst page: /`));
+  assert.equal(isPossibleSpam("First page: /"), false);
+  assert.equal(isPossibleSpam(null), false);
 });

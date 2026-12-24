@@ -5,7 +5,7 @@ import { NEEDS, isEmail, needLabel } from "@/components/home/contact/brief";
 import { SITE_URL } from "@/lib/constants";
 import { sendMail, teamInbox } from "@/lib/mail";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { journeyLines, type JourneyInput } from "@/lib/enquiry-journey";
+import { journeyLines, spamNote, type JourneyInput } from "@/lib/enquiry-journey";
 import { clientAddress } from "@/lib/client-address";
 import { isRateLimited } from "@/lib/rate-limit";
 
@@ -14,6 +14,7 @@ import { isRateLimited } from "@/lib/rate-limit";
  * it to the team's inbox through Gmail SMTP (src/lib/mail.ts), so the visitor never leaves the page.
  * Reply-To is the visitor, so answering is one click in Gmail. The visitor is told it went through
  * when either the lead was stored or the email was sent; only when both fail do they see an error.
+ * A message that looks like a bot's is stored with a note and not emailed; it is never dropped.
  */
 
 export interface EnquiryInput {
@@ -33,8 +34,6 @@ export interface EnquiryInput {
 export type EnquiryResult = { status: "sent" } | { status: "invalid" | "limited" | "unavailable" | "error"; message: string };
 
 const LIMITS = { name: 120, email: 254, company: 160, message: 5000 };
-/** Nobody reads the greeting, picks a topic, writes and fills in details in under three seconds. */
-const MIN_ELAPSED = 3000;
 /** Per client address, shared across every server instance (src/lib/rate-limit.ts). */
 const RATE_WINDOWS = [
   { name: "10m", limit: 5, windowSeconds: 10 * 60 },
@@ -53,16 +52,14 @@ export async function sendEnquiry(input: EnquiryInput): Promise<EnquiryResult> {
   if (!name || !isEmail(email) || !message) {
     return { status: "invalid", message: "Something was missing. Check your name, email and message." };
   }
-  // Bots get a quiet success, so they learn nothing.
-  if (input.website || typeof input.elapsed !== "number" || input.elapsed < MIN_ELAPSED) return { status: "sent" };
-
   const headerList = await headers();
   const address = clientAddress((name) => headerList.get(name), process.env);
   if (await isRateLimited("enquiry", address, RATE_WINDOWS)) {
     return { status: "limited", message: "That’s a few messages in a row. Please wait a few minutes and try again." };
   }
 
-  const subject = `New enquiry: ${needLabel(need) || "General"} – ${name}${company ? `, ${company}` : ""}`;
+  const spam = spamNote(input.website, input.elapsed);
+  const subject = `${spam ? "Possible spam: " : ""}New enquiry: ${needLabel(need) || "General"} – ${name}${company ? `, ${company}` : ""}`;
   const text = [
     `Name: ${name}`,
     `Email: ${email}`,
@@ -77,7 +74,9 @@ export async function sendEnquiry(input: EnquiryInput): Promise<EnquiryResult> {
     `Sent from the website, ${new URL(SITE_URL).hostname.replace(/^www\./, "")}. Reply to this email to answer them directly.`,
   ].join("\n");
 
-  const stored = await storeEnquiry({ name, email, company, need, message, journey: journeyLines(input.journey).join("\n") });
+  const stored = await storeEnquiry({ name, email, company, need, message, journey: [spam, ...journeyLines(input.journey)].filter(Boolean).join("\n") });
+  // Kept for a person to judge, out of the inbox. The sender is told the same as anyone, so a bot learns nothing.
+  if (spam && stored) return { status: "sent" };
 
   const delivery = await sendMail(
     { to: teamInbox(), subject, text, replyTo: { name, address: email }, fromName: "Chinvat Bridge website" },

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type FocusEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { sendEnquiry } from "@/actions/enquiry";
-import { NEEDS, buildMessage, isEmail, needLabel } from "@/components/home/contact/brief";
+import { NEEDS, TRAP, buildMessage, isEmail, needLabel } from "@/components/home/contact/brief";
 import { readJourney } from "@/components/site/journey";
 import { Button } from "@/components/system/Button";
 import { Input } from "@/components/ui/input";
@@ -201,8 +201,7 @@ export function EnquiryForm({ progressive = false, messageLabel = "How can we he
           <p className="text-small text-ink-muted">Start writing and we’ll ask where to reply.</p>
         )}
 
-        {/* A field people never see: anything in it means a bot. */}
-        <input ref={trap} name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
+        <input ref={trap} className="hidden" {...TRAP} />
         {failure ? (
           <p role="alert" className="text-small text-destructive">
             {failure} Your message is still here. You can also{" "}

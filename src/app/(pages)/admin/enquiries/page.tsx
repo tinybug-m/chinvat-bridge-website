@@ -9,6 +9,7 @@ import { AdminSelect, AdminTextarea, RECORD_CARD } from "@/components/portal/Adm
 import { adminFallbackPath, requireAdmin } from "@/lib/admin";
 import { ENQUIRY_STATUSES, ENQUIRY_STATUS_LABELS, formatDateTime, type EnquiryStatus } from "@/lib/portal/format";
 import { updateEnquiry } from "@/actions/admin";
+import { isPossibleSpam } from "@/lib/enquiry-journey";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -78,7 +79,11 @@ export default async function AdminEnquiriesPage({ searchParams }: { searchParam
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {!enquiry.email_delivered ? <StatusTag tone="review">Email not delivered</StatusTag> : null}
+                  {isPossibleSpam(enquiry.journey) ? (
+                    <StatusTag tone="review">Possible spam</StatusTag>
+                  ) : !enquiry.email_delivered ? (
+                    <StatusTag tone="review">Email not delivered</StatusTag>
+                  ) : null}
                   <StatusTag tone={enquiry.status === "new" ? "active" : enquiry.status === "won" ? "done" : "waiting"}>
                     {ENQUIRY_STATUS_LABELS[enquiry.status as EnquiryStatus] ?? enquiry.status}
                   </StatusTag>

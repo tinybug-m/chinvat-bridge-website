@@ -63,3 +63,18 @@ export function buildMessage(values: BriefValues): BriefMessage {
     mailto: `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
   };
 }
+
+/**
+ * A field people never see: anything in it suggests a bot. Browsers and password managers fill fields
+ * by their name, so it has a name that means nothing to them, and the usual requests to leave it alone.
+ */
+export const TRAP = {
+  name: "leave-empty",
+  tabIndex: -1,
+  autoComplete: "off",
+  "aria-hidden": true,
+  "data-1p-ignore": "",
+  "data-bwignore": "",
+  "data-lpignore": "true",
+  "data-form-type": "other",
+} as const;

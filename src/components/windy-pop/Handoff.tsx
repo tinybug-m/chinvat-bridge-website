@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { sendEnquiry } from "@/actions/enquiry";
-import { isEmail } from "@/components/home/contact/brief";
+import { TRAP, isEmail } from "@/components/home/contact/brief";
 import { readJourney } from "@/components/site/journey";
 import { CONTACT_EMAIL } from "@/lib/constants";
 import { CloseIcon } from "./chat-icons";
@@ -111,8 +111,7 @@ export function Handoff({ messages, need, openedAt, onCancel, onSent }: Props) {
             {errors.note ? <span id={`${id}-note-error`} className={styles.fieldError}>{errors.note}</span> : null}
           </div>
         ) : null}
-        {/* A field people never see: anything in it means a bot. */}
-        <input ref={trap} className={styles.trap} name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" defaultValue="" />
+        <input ref={trap} className={styles.trap} defaultValue="" {...TRAP} />
       </div>
       {failure ? (
         <p role="alert" className={styles.formError}>

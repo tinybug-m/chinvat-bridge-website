@@ -19,8 +19,8 @@ async function fill(page: Page, text: string, name = "Ada", email = "ada@example
   await message(page).fill(text);
   await contact(page).getByLabel("Your name").fill(name);
   await contact(page).getByLabel("Email", { exact: true }).fill(email);
-  // A message sent within three seconds of the form opening is treated as a bot and quietly
-  // "succeeds" without being processed (actions/enquiry.ts). Moving the page's clock past that
+  // A message sent within three seconds of the form opening is treated as a possible bot:
+  // it is kept but not emailed (actions/enquiry.ts). Moving the page's clock past that
   // window means every send takes the real path, however fast or slow the run is.
   await page.clock.fastForward(3_000);
 }
@@ -72,7 +72,7 @@ test.describe("contact section", () => {
     await expect(sent(page)).toBeFocused();
     await expect(contact(page)).toContainText("Thanks, Ada. We’ll reply to ada@example.com.");
     expect(sends).toHaveLength(1);
-    for (const part of ["Ada Lovelace", "ada@example.com", "AI Integration", "Our weekly reporting."]) {
+    for (const part of ["Ada Lovelace", "ada@example.com", "AI & Automation", "Our weekly reporting."]) {
       expect(sends[0]).toContain(part);
     }
   });
