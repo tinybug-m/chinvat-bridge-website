@@ -303,6 +303,7 @@ function CornerHit({ fallback, show, panel, layerH }: { fallback: boolean; show:
   const o = useStore(duo.out, NO_OUT);
 
   // The corner dog says hello once each time it settles there, then folds the line into a small badge.
+  const { say } = duo;
   const [hello, setHello] = useState(false);
   const atCorner = show && !panel;
   useEffect(() => {
@@ -315,6 +316,11 @@ function CornerHit({ fallback, show, panel, layerH }: { fallback: boolean; show:
       setHello(false);
     };
   }, [atCorner]);
+  // Its mouth moves with the line, once it has stopped and turned to the visitor.
+  const speaks = hello && !o.moving;
+  useEffect(() => {
+    if (speaks) say();
+  }, [speaks, say]);
 
   // The line rides with the head: its tail stays at the mouth as the dog breathes and looks about.
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);

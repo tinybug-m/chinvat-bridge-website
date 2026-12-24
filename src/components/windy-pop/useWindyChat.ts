@@ -2,12 +2,14 @@
 
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_MESSAGE_CHARS, MOODS, trimMessages, type Mood, type WindyErrorCode, type WindyEvent } from "@/lib/windy-pop/chat-protocol";
+import { speechMs } from "./pose";
 
 export type { Mood };
 export type ChatStatus = "idle" | "thinking" | "responding" | "error";
 /**
  * What the visitor and the assistant are doing, for the dog to act out:
- * listening (the visitor is typing), thinking (waiting for the first words), talking (a reply is streaming).
+ * listening (the visitor is typing), thinking (waiting for the first words), talking (a reply is streaming, or
+ * has just arrived: replies land faster than anyone could say them, so the dog goes on speaking for a while).
  */
 export type ChatActivity = "idle" | "listening" | "thinking" | "talking";
 export type ChatMode = "live" | "mock" | "unconfigured" | "unknown";
@@ -78,12 +80,15 @@ function useChatState(): WindyChat {
   const [handoff, setHandoff] = useState<HandoffState>({ open: false, need: "", sent: null });
   const [typing, setTyping] = useState(false);
   const [recentKey, setRecentKey] = useState(false);
+  /** The text has landed and the dog is still saying it. */
+  const [speaking, setSpeaking] = useState(false);
   const [openedAt] = useState(() => Date.now());
 
   const listeners = useRef(new Set<ChunkListener>());
   const composers = useRef(new Map<string, { hasText: boolean; focused: boolean }>());
   const keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speakTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ref = useRef<UiMessage[]>([]);
   const idRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -121,9 +126,17 @@ function useChatState(): WindyChat {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       if (keyTimer.current) clearTimeout(keyTimer.current);
       if (moodTimer.current) clearTimeout(moodTimer.current);
+      if (speakTimer.current) clearTimeout(speakTimer.current);
     },
     [],
   );
+
+  /** The dog goes on speaking for `ms` after the text has landed; 0 stops it. */
+  const speakFor = useCallback((ms: number) => {
+    if (speakTimer.current) clearTimeout(speakTimer.current);
+    speakTimer.current = ms > 0 ? setTimeout(() => setSpeaking(false), ms) : null;
+    setSpeaking(ms > 0);
+  }, []);
 
   // A mood is a reaction, not a state: it settles back to neutral a while after the reply ends.
   const holdMood = useCallback((next: Mood, settle: boolean) => {
@@ -151,12 +164,14 @@ function useChatState(): WindyChat {
     abortRef.current = controller;
     setError(null);
     setStatus("thinking");
+    speakFor(0);
     if (moodTimer.current) clearTimeout(moodTimer.current);
     ref.current = [...ref.current, { id: ++idRef.current, role: "assistant", content: "", at: Date.now() }];
     flushNow();
 
     const payload = trimMessages(ref.current.slice(0, -1).map(({ role, content }) => ({ role, content })));
     let gotDelta = false;
+    let startedAt = 0;
     let replyMood: Mood = "neutral";
     try {
       const res = await fetch("/api/windy-pop/chat", {
@@ -196,6 +211,7 @@ function useChatState(): WindyChat {
         } else if (ev.t === "delta") {
           if (!gotDelta) {
             gotDelta = true;
+            startedAt = performance.now();
             setStatus("responding");
           }
           const last = ref.current[ref.current.length - 1];
@@ -224,13 +240,14 @@ function useChatState(): WindyChat {
       if (!finished && !gotDelta) return fail("empty_response");
       flushNow();
       setStatus("idle");
+      if (gotDelta) speakFor(speechMs(ref.current.at(-1)?.content.length ?? 0) - (performance.now() - startedAt));
       // Let the mood last a while, then settle.
       holdMood(replyMood, true);
     } catch (e) {
       if ((e as { name?: string }).name === "AbortError") return;
       fail("network");
     }
-  }, [fail, flushNow, schedule, holdMood]);
+  }, [fail, flushNow, schedule, holdMood, speakFor]);
 
   const send = useCallback(
     (text: string, topic?: string) => {
@@ -253,7 +270,8 @@ function useChatState(): WindyChat {
     if (last?.role === "assistant" && !last.content) ref.current = ref.current.slice(0, -1);
     flushNow();
     setStatus("idle");
-  }, [flushNow]);
+    speakFor(0);
+  }, [flushNow, speakFor]);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
@@ -264,7 +282,8 @@ function useChatState(): WindyChat {
     setStatus("idle");
     setHandoff({ open: false, need: "", sent: null });
     holdMood("neutral", false);
-  }, [flushNow, holdMood]);
+    speakFor(0);
+  }, [flushNow, holdMood, speakFor]);
 
   const retry = useCallback(() => {
     if (status === "thinking" || status === "responding") return;
@@ -296,7 +315,7 @@ function useChatState(): WindyChat {
     keyTimer.current = setTimeout(() => setRecentKey(false), LISTEN_MS);
   }, []);
 
-  const activity: ChatActivity = status === "thinking" ? "thinking" : status === "responding" ? "talking" : typing || recentKey ? "listening" : "idle";
+  const activity: ChatActivity = status === "thinking" ? "thinking" : status === "responding" ? "talking" : typing || recentKey ? "listening" : speaking ? "talking" : "idle";
 
   return { messages, status, error, mode, provider, activity, mood, openedAt, send, stop, reset, retry, subscribe, wake, handoff, openHandoff, closeHandoff, markSent, reportComposer, reportKeystroke };
 }

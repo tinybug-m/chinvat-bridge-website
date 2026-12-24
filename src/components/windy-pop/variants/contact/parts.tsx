@@ -86,7 +86,7 @@ export function PerchedCard({ children, className, invite, onDog }: { children: 
 
 /** The dog's line, as in the hero: a bubble whose tail ends at its mouth, shown once it has settled. */
 function DogLine({ text, onClick }: Invite) {
-  const { spot, stage, head, out, cue } = useDuo();
+  const { spot, stage, head, out, cue, say } = useDuo();
   const { moving } = useStore(out, STILL);
   const [el, setEl] = useState<HTMLButtonElement | null>(null);
   const [settled, setSettled] = useState(false);
@@ -119,8 +119,12 @@ function DogLine({ text, onClick }: Invite) {
     follow();
     return head.subscribe(follow);
   }, [el, settled, head, out]);
+  const said = settled && near;
+  useEffect(() => {
+    if (said) say();
+  }, [said, say]);
   return (
-    <button ref={setEl} type="button" className={styles.line} data-show={(settled && near) || stage === "fallback" || undefined} onPointerEnter={() => cue("wag")} onClick={onClick}>
+    <button ref={setEl} type="button" className={styles.line} data-show={said || stage === "fallback" || undefined} onPointerEnter={() => cue("wag")} onClick={onClick}>
       {text}
     </button>
   );

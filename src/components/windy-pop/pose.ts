@@ -173,6 +173,8 @@ export const trotDrop = (phase: number, amount: number) => LEG_LENGTH * (1 - Mat
  * here, with no imports, so the stage component does not pull three into the page's bundle.
  */
 export const ATTENTIONS = ["idle", "listening", "thinking", "talking"] as const;
+/** How long the dog takes to say `chars` characters, ms: a quick reader's pace, kept between a word and a short speech. */
+export const speechMs = (chars: number) => Math.min(6000, Math.max(1500, chars * 35));
 export const MOODS = ["neutral", "happy", "curious", "sorry", "excited"] as const;
 export const CUES = ["wag", "hop", "tilt", "sneeze", "yawn"] as const;
 export type Attention = (typeof ATTENTIONS)[number];

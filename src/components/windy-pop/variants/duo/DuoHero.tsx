@@ -154,10 +154,13 @@ const NO_OUT: DogOut = { box: null, arrived: false, moving: false };
  * where the mouth is (or without WebGL), it sits where the still's mouth is.
  */
 function Bubble({ ref, show: wanted, onOpen }: { ref: React.Ref<HTMLButtonElement>; show: boolean; onOpen: () => void }) {
-  const { out, head, stage } = useDuo();
+  const { out, head, stage, say } = useDuo();
   const o = useStore(out, NO_OUT);
   // It speaks once it stands in the window, never while it is on its way in.
   const show = wanted && (stage === "fallback" || (o.arrived && !o.moving));
+  useEffect(() => {
+    if (show) say();
+  }, [show, say]);
   const [el, setEl] = useState<HTMLButtonElement | null>(null);
   const moving = useRef(o.moving);
   useEffect(() => {

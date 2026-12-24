@@ -53,6 +53,8 @@ type Duo = {
   head: Store<Point | null>;
   mind: Store<DogMind>;
   cue: (name: CueName) => void;
+  /** The dog moves its mouth for a moment, for a line it says in a speech bubble. */
+  say: (ms?: number) => void;
   /** Keeps the frame loop running for a while (after a layout change that animates). */
   kick: (ms?: number) => void;
 };
@@ -106,7 +108,7 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
   const [mind] = useState(() => createStore<DogMind>({ attention: "idle", mood: "neutral", cue: undefined }));
 
   const anchors = useRef<Partial<Record<AnchorName, HTMLElement | null>>>({});
-  const live = useRef({ spot: "hero" as Spot, heroChat: false, panel: false, wide: true, talk: 0, until: 0, last: 0, pointer: null as (Point & { at: number }) | null });
+  const live = useRef({ spot: "hero" as Spot, heroChat: false, panel: false, wide: true, talk: 0, saying: false, until: 0, last: 0, pointer: null as (Point & { at: number }) | null });
   const raf = useRef(0);
   const opener = useRef<HTMLElement | null>(null);
   const cueId = useRef(0);
@@ -182,7 +184,7 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
       const m = mind.get();
       if (spotNow === "hero" && l.heroChat) look = centre(rectOf(a.heroChat), m.attention === "listening" ? 0.9 : 0.55);
       else if (spotNow === "corner" && l.panel) look = centre(rectOf(a.panel), m.attention === "listening" ? 0.9 : 0.5);
-      else if (spotNow === "contact" && (m.attention !== "idle" || a.contactChat?.contains(document.activeElement))) look = centre(rectOf(a.contactChat), m.attention === "listening" ? 0.9 : 0.5);
+      else if (spotNow === "contact" && ((m.attention !== "idle" && !l.saying) || a.contactChat?.contains(document.activeElement))) look = centre(rectOf(a.contactChat), m.attention === "listening" ? 0.9 : 0.5);
       else if (spotNow === "hero" && l.pointer && now - l.pointer.at < 2600) look = { x: l.pointer.x, y: l.pointer.y };
 
       // The speech envelope falls between chunks.
@@ -249,14 +251,31 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
   // The conversation drives the dog: what it is doing (listening, thinking, talking), the mood of
   // the reply, and a pulse of the mouth for each streamed piece of text.
   const { activity, mood, subscribe } = useWindyChat();
+  // A speech bubble's line is said too, unless the conversation has the dog doing something else.
+  const [saying, setSaying] = useState(false);
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = useCallback((ms = 1300) => {
+    if (sayTimer.current) clearTimeout(sayTimer.current);
+    sayTimer.current = setTimeout(() => setSaying(false), ms);
+    setSaying(true);
+  }, []);
+  useEffect(
+    () => () => {
+      if (sayTimer.current) clearTimeout(sayTimer.current);
+    },
+    [],
+  );
   useEffect(() => {
     const before = mind.get();
-    if (before.attention === activity && before.mood === mood) return;
+    const said = saying && activity === "idle";
+    const attention = said ? "talking" : activity;
+    live.current.saying = said;
+    if (before.attention === attention && before.mood === mood) return;
     // A reply that arrives excited gets a little hop; a happy one a wag.
     const cueNext = mood !== before.mood && (mood === "excited" || mood === "happy") ? { name: mood === "excited" ? ("hop" as const) : ("wag" as const), id: ++cueId.current } : before.cue;
-    mind.set({ attention: activity, mood, cue: cueNext });
+    mind.set({ attention, mood, cue: cueNext });
     kick(400);
-  }, [activity, mood, mind, kick]);
+  }, [activity, saying, mood, mind, kick]);
   useEffect(
     () =>
       subscribe((chunk) => {
@@ -313,9 +332,10 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
       head,
       mind,
       cue,
+      say,
       kick,
     }),
-    [chat, spot, wide, stage, heroChat, panel, register, frame, out, head, mind, cue, kick],
+    [chat, spot, wide, stage, heroChat, panel, register, frame, out, head, mind, cue, say, kick],
   );
 
   return (

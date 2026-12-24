@@ -1,7 +1,7 @@
 // Windy Pup's sit (src/components/windy-pop/pose.ts): the standing dog, bent.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ATTENTIONS, CUES, CUE_LENGTH, GAIT, MOODS, bell, hop, legMotion, legOf, sitPoint, trotDrop, trotSpeed } from "../../src/components/windy-pop/pose.ts";
+import { ATTENTIONS, CUES, CUE_LENGTH, GAIT, MOODS, bell, hop, legMotion, legOf, sitPoint, speechMs, trotDrop, trotSpeed } from "../../src/components/windy-pop/pose.ts";
 
 const moved = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -68,4 +68,10 @@ test("a hop gathers, leaves the ground once, and lands where it started", () => 
   for (let t = 0; t <= CUE_LENGTH[1]; t += 0.01) assert.ok(hop(t, out)[0] >= 0 && out[0] < 0.2, "a small hop");
   assert.deepEqual(hop(CUE_LENGTH[1], out), [0, 0], "lands at rest");
   assert.equal(bell(0.5, 0, 0.2, 0.8, 1), 1);
+});
+
+test("the dog speaks for longer than the text takes to land, but never for long", () => {
+  assert.equal(speechMs(0), 1500);
+  assert.ok(speechMs(100) > speechMs(50));
+  assert.equal(speechMs(5000), 6000);
 });
