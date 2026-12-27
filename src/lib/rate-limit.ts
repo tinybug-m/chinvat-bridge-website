@@ -40,8 +40,8 @@ function localLimited(key: string, window: RateWindow): boolean {
  * database hiccup degrades the protection instead of blocking real customers.
  */
 export async function isRateLimited(scope: string, address: string, windows: RateWindow[]): Promise<boolean> {
-  let limited = false;
-  for (const window of windows) {
+  // Every window is counted anyway, so they are counted at the same time: a visitor is waiting.
+  const check = async (window: RateWindow): Promise<boolean> => {
     const key = bucketKey(scope, window, address);
     try {
       const { data, error } = await createAdminClient().rpc("consume_rate_limit", {
@@ -50,11 +50,11 @@ export async function isRateLimited(scope: string, address: string, windows: Rat
         p_window_seconds: window.windowSeconds,
       });
       if (error) throw error;
-      if (data === false) limited = true;
+      return data === false;
     } catch {
       console.error(`[rate-limit] shared store unavailable for ${scope}; using the per-instance limit`);
-      if (localLimited(key, window)) limited = true;
+      return localLimited(key, window);
     }
-  }
-  return limited;
+  };
+  return (await Promise.all(windows.map(check))).some(Boolean);
 }

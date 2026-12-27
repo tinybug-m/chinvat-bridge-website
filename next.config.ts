@@ -90,6 +90,10 @@ const nextConfig: NextConfig = {
       {
         // Brand textures keep their file names, so revalidate daily rather than
         // pinning them immutable (a replaced texture must not stay stale for a year).
+        source: "/windy-pop/openers/:file*.mp3",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
         source: "/brand/:file*.webp",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },

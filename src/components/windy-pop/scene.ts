@@ -71,6 +71,8 @@ const JAW_HINGE = [-0.17, 0.08] as const;
 const JAW_SWING = 0.44;
 /* Talking: how far the jaw swings on a full syllable, and how much further on a small dog, where the same swing is a pixel or two. */
 const TALK_SWING = 0.3;
+/* Spoken aloud: a smaller swing, eased (seconds), so the mouth is soft on the sound and never snaps. */
+const LIP = { swing: 0.72, ease: 0.055 } as const;
 const TALK_SMALL = { from: 320, to: 120, more: 0.4 } as const;
 /* Where the words start: just clear of the cheek and ear, level with the mouth (head space). */
 const SPEECH: Vec3 = [-0.56, -0.27, 0.35];
@@ -793,6 +795,7 @@ const scene: SceneModule = {
       mood: new Float32Array([1, 0, 0, 0, 0]),
       /** The last talk pulse, decaying; the talk input as it was. */
       kick: 0,
+      lip: 0,
       talk: 0,
       /** Phases: syllables, the slower phrasing over them, the wag. */
       syllable: 0,
@@ -917,8 +920,10 @@ const scene: SceneModule = {
       // Talking: small opens and closes at a speaking rhythm, phrased, stronger on each pulse.
       react.syllable += seconds * Math.PI * 2 * (4.1 + 0.9 * Math.sin(react.phrase * 1.7));
       react.phrase += seconds * 1.3;
-      const energy = 0.72 + 0.28 * Math.min(1, Math.max(react.kick, react.talk * 0.75));
-      const syllable = Math.pow(Math.max(0, Math.sin(react.syllable)), 0.7) * (0.45 + 0.55 * Math.max(0, Math.sin(react.phrase * 2.3 + 0.6)));
+      const heard = ctx.input("lip", -1);
+      react.lip += ((heard >= 0 ? heard : 0) - react.lip) * (1 - Math.exp(-seconds / LIP.ease));
+      const energy = heard >= 0 ? LIP.swing : 0.72 + 0.28 * Math.min(1, Math.max(react.kick, react.talk * 0.75));
+      const syllable = heard >= 0 ? react.lip : Math.pow(Math.max(0, Math.sin(react.syllable)), 0.7) * (0.45 + 0.55 * Math.max(0, Math.sin(react.phrase * 2.3 + 0.6)));
       const small = place.on ? 1 - smooth(TALK_SMALL.to, TALK_SMALL.from, now.h()) : 0;
       const speak = talking * energy * syllable * TALK_SWING * (1 + TALK_SMALL.more * small);
       // Happy: a relaxed, open-mouthed smile; excited: a quick pant.

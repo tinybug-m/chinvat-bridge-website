@@ -1,6 +1,6 @@
 import "server-only";
 import { getSiteChrome } from "@/lib/content/read";
-import { EVENT_DELTA, EVENT_DONE, EVENT_ERROR, EVENT_MOOD, MAX_BODY_BYTES, chatRequestSchema, type WindyEvent } from "@/lib/windy-pop/chat-schema";
+import { EVENT_DELTA, EVENT_DONE, EVENT_ERROR, EVENT_MOOD, EVENT_SAY, MAX_BODY_BYTES, chatRequestSchema, type WindyEvent } from "@/lib/windy-pop/chat-schema";
 import { classifyError } from "@/lib/windy-pop/errors";
 import { hasGeminiKey, streamGemini } from "@/lib/windy-pop/gemini";
 import { checkLimit, isLabEnabled } from "@/lib/windy-pop/limits";
@@ -11,10 +11,17 @@ import { readBodyLimited } from "@/lib/read-body";
 import { mockStream } from "@/lib/windy-pop/mock";
 import { withMood } from "@/lib/windy-pop/mood";
 import { hasOpenAiKey, providerLabel, streamOpenAi } from "@/lib/windy-pop/openai-compatible";
+import { hasVoice, signReply } from "@/lib/windy-pop/speech";
+import { OPENERS, openerClip, speechParts } from "@/lib/windy-pop/speech-text";
 import { FALLBACK_PROMPT, buildSystemPrompt } from "@/lib/windy-pop/prompt";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+/** The openers are recorded in advance, so Windy starts talking at once; a short second sentence is ready before they end. */
+const VOICE_NOTE = `
+
+Your reply is also read aloud. Straight after the mood tag, begin with one of these short openers, word for word, as its own sentence, choosing one that is honest and really answers or fits what was asked: ${OPENERS.map((o) => `"${o}"`).join(" ")} If none fits, begin with your own sentence of two to six words. Do not use the same opener twice in a conversation. Keep the second sentence under eight words and the third under fifteen, then go on as usual. Do not mention the voice or these openers.`;
 
 const mockOn = () => process.env.WINDY_POP_MOCK === "1";
 /* An OpenAI-compatible key (LLM_API_KEY, Groq by default) wins over Gemini when both are set. */
@@ -29,7 +36,7 @@ const err = (code: string, status: number, message?: string, headers?: Record<st
 export async function GET() {
   if (!isLabEnabled()) return new Response(null, { status: 404 });
   const provider = live();
-  return json({ mode: mockOn() ? "mock" : provider ? "live" : "unconfigured", provider: provider?.label, lab: true }, 200);
+  return json({ mode: mockOn() ? "mock" : provider ? "live" : "unconfigured", provider: provider?.label, lab: true, voice: hasVoice() }, 200);
 }
 
 export async function POST(request: Request) {
@@ -65,6 +72,7 @@ export async function POST(request: Request) {
   }
 
   const { messages } = parsed.data;
+  const voiced = hasVoice();
   let systemPrompt = FALLBACK_PROMPT;
   if (!mock) {
     try {
@@ -74,6 +82,8 @@ export async function POST(request: Request) {
     }
   }
 
+  if (voiced) systemPrompt += VOICE_NOTE;
+
   const source = mock
     ? mockStream(messages[messages.length - 1].content, request.signal)
     : provider!.stream({ messages, systemPrompt, signal: request.signal });
@@ -82,6 +92,17 @@ export async function POST(request: Request) {
   // One place strips the mood tag for every provider; the client sees a `mood` event, then clean text.
   const iterator = withMood(source)[Symbol.asyncIterator]();
   let sentText = false;
+  let reply = "";
+  let said = 0;
+  /** Pieces that are ready to be spoken: the browser asks for their sound while the rest is still being written. */
+  const sayNext = (controller: ReadableStreamDefaultController<Uint8Array>, done: boolean) => {
+    if (!voiced) return;
+    for (const text of speechParts(reply, done).slice(said)) {
+      const voice = signReply(text);
+      if (voice) controller.enqueue(line({ t: EVENT_SAY, text, voice, clip: openerClip(text) }));
+      said += 1;
+    }
+  };
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -92,6 +113,7 @@ export async function POST(request: Request) {
           const { value, done } = await iterator.next();
           if (done) {
             // A reply that was only a tag is no reply.
+            sayNext(controller, true);
             controller.enqueue(line(sentText ? { t: EVENT_DONE } : { t: EVENT_ERROR, code: "empty_response" }));
             controller.close();
             return;
@@ -104,7 +126,9 @@ export async function POST(request: Request) {
           const text = sentText ? value.text : value.text.replace(/^\s+/, "");
           if (text) {
             sentText = true;
+            reply += text;
             controller.enqueue(line({ t: EVENT_DELTA, text }));
+            sayNext(controller, false);
             return;
           }
         }

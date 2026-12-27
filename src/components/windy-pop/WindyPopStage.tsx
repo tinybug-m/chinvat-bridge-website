@@ -111,6 +111,8 @@ export interface WindyPopStageProps {
   attention?: Attention;
   /** 0..1, a speech envelope: pulse it on each streamed chunk. Drives the mouth while talking. */
   talk?: number;
+  /** 0..1, how loud a spoken reply is right now: the mouth follows it. -1 (the default) when nothing is heard. */
+  lip?: number;
   mood?: Mood;
   /** A point to look at, CSS px relative to the stage (the head turns, within natural limits); null faces the visitor. */
   look?: { x: number; y: number } | null;
@@ -211,6 +213,7 @@ function Stage({
   window: frame,
   attention,
   talk,
+  lip,
   mood,
   look,
   cue,
@@ -278,6 +281,7 @@ function Stage({
   useInput(handle, "attention", attention === undefined ? undefined : ATTENTIONS.indexOf(attention), 0);
   useInput(handle, "mood", mood === undefined ? undefined : MOODS.indexOf(mood), 0);
   useInput(handle, "talk", talk, 0);
+  useInput(handle, "lip", lip, -1);
   useEffect(() => {
     const stage = handle.current;
     if (!stage) return;

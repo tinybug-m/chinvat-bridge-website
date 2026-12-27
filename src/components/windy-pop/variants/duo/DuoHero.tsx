@@ -41,11 +41,13 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
   }, [stage]);
 
   const open = (from: HTMLElement | null) => duo.openHeroChat(from);
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => (heroChat && grid.current ? fitAboveKeyboard(grid.current.closest<HTMLElement>("[data-hero]")) : undefined), [heroChat]);
 
   return (
     <section ref={register("hero")} data-hero aria-labelledby="hero-title" className={styles.hero} data-chat={heroChat || undefined}>
       <Container className={styles.heroContainer}>
-        <div className={styles.heroGrid}>
+        <div ref={grid} className={styles.heroGrid}>
           <div className={styles.heroHead} inert={heroChat || undefined}>
             <p className="intro-rise text-small text-ink-muted">{content.eyebrow}</p>
             <h1 id="hero-title" className={`${styles.title} intro-rise font-display`}>
@@ -144,6 +146,58 @@ export function DuoHero({ content }: { content: DuoHeroContent }) {
       <DuoDog where="hero" />
     </section>
   );
+}
+
+const HOLD_MS = 1200;
+/**
+ * A phone's keyboard covers the lower half of the page, and the browser then pushes the page up until the field shows, which
+ * took the dog off the screen. While a field of the chat has the keyboard, `data-keyboard` and --keyboard make the dog's
+ * window and the chat fit in what is left (duo.module.css), and the page goes back to its top.
+ */
+function fitAboveKeyboard(hero: HTMLElement | null) {
+  const vv = window.visualViewport;
+  if (!hero || !vv) return;
+  let open = false;
+  // Browsers push the page while the keyboard comes up, and some a moment later: until then it is held at its top.
+  let holdUntil = 0;
+  const toTop = () => window.scrollTo({ top: 0, behavior: "instant" });
+  const hold = () => {
+    if (performance.now() >= holdUntil) return;
+    if (window.scrollY > 0 || vv.offsetTop > 0) toTop();
+    requestAnimationFrame(hold);
+  };
+  const update = () => {
+    const field = document.activeElement;
+    // A page zoomed in with two fingers also has a smaller visual viewport: that is no keyboard.
+    const hidden = vv.scale > 1.05 ? 0 : Math.max(window.innerHeight, document.documentElement.clientHeight) - vv.height;
+    const now = hidden > 120 && hero.contains(field) && Boolean(field?.matches("textarea, input"));
+    hero.style.setProperty("--keyboard", now ? `${Math.round(hidden)}px` : "0px");
+    hero.toggleAttribute("data-keyboard", now);
+    if (now && !open) {
+      holdUntil = performance.now() + HOLD_MS;
+      hold();
+    }
+    if (!now) holdUntil = 0;
+    open = now;
+  };
+  // From one field to the next the focus is nowhere for a moment.
+  let later: ReturnType<typeof setTimeout>;
+  const soon = () => {
+    clearTimeout(later);
+    later = setTimeout(update, 60);
+  };
+  vv.addEventListener("resize", update);
+  hero.addEventListener("focusin", soon);
+  hero.addEventListener("focusout", soon);
+  return () => {
+    holdUntil = 0;
+    clearTimeout(later);
+    vv.removeEventListener("resize", update);
+    hero.removeEventListener("focusin", soon);
+    hero.removeEventListener("focusout", soon);
+    hero.removeAttribute("data-keyboard");
+    hero.style.removeProperty("--keyboard");
+  };
 }
 
 const NO_OUT: DogOut = { box: null, arrived: false, moving: false };

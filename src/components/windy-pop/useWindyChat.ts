@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_MESSAGE_CHARS, MOODS, trimMessages, type Mood, type WindyErrorCode, type WindyEvent } from "@/lib/windy-pop/chat-protocol";
 import { speechMs } from "./pose";
+import { createVoice, type Talk, type Voice } from "./voice";
 
 export type { Mood };
 export type ChatStatus = "idle" | "thinking" | "responding" | "error";
@@ -28,6 +29,8 @@ export type ChunkListener = (chunk: string) => void;
 /** How long after a keystroke the visitor still counts as typing, and how long a mood lingers after a reply. */
 const LISTEN_MS = 1500;
 const MOOD_HOLD_MS = 7000;
+/** Set to "off" when the visitor turns the voice off, and remembered. */
+const VOICE_KEY = "windy-voice";
 
 const MESSAGES: Record<WindyErrorCode | "generic" | "invalid_request", string> = {
   not_configured:
@@ -68,6 +71,8 @@ export type WindyChat = {
   /** Composers report whether they hold text and focus (per composer id), and each keystroke. */
   reportComposer: (id: string, state: { hasText: boolean; focused: boolean } | null) => void;
   reportKeystroke: () => void;
+  /** Windy's voice: whether this server has one, whether the visitor wants it, and how loud it is now (-1 silent). */
+  voice: { available: boolean; on: boolean; speaking: boolean; toggle: () => void; level: () => number };
 };
 
 function useChatState(): WindyChat {
@@ -83,6 +88,15 @@ function useChatState(): WindyChat {
   /** The text has landed and the dog is still saying it. */
   const [speaking, setSpeaking] = useState(false);
   const [openedAt] = useState(() => Date.now());
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true);
+  /** loading: the text is here and its sound is being made; speaking: the visitor hears it. */
+  const [voicing, setVoicing] = useState<"idle" | "loading" | "speaking">("idle");
+  const [player] = useState<Voice>(createVoice);
+  const wantsVoice = useRef(false);
+  useEffect(() => {
+    wantsVoice.current = voiceAvailable && voiceOn;
+  }, [voiceAvailable, voiceOn]);
 
   const listeners = useRef(new Set<ChunkListener>());
   const composers = useRef(new Map<string, { hasText: boolean; focused: boolean }>());
@@ -113,7 +127,11 @@ function useChatState(): WindyChat {
     modeFetched.current = true;
     fetch("/api/windy-pop/chat", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { mode?: string; provider?: unknown } | null) => {
+      .then((j: { mode?: string; provider?: unknown; voice?: unknown } | null) => {
+        setVoiceAvailable(j?.voice === true);
+        try {
+          setVoiceOn(localStorage.getItem(VOICE_KEY) !== "off");
+        } catch {}
         setMode(j?.mode === "live" || j?.mode === "mock" || j?.mode === "unconfigured" ? j.mode : "unknown");
         setProvider(typeof j?.provider === "string" ? j.provider.slice(0, 40) : "");
       })
@@ -127,9 +145,24 @@ function useChatState(): WindyChat {
       if (keyTimer.current) clearTimeout(keyTimer.current);
       if (moodTimer.current) clearTimeout(moodTimer.current);
       if (speakTimer.current) clearTimeout(speakTimer.current);
+      player.dispose();
     },
-    [],
+    [player],
   );
+
+  const hush = useCallback(() => {
+    player.stop();
+    setVoicing("idle");
+  }, [player]);
+  const toggleVoice = useCallback(() => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    try {
+      localStorage.setItem(VOICE_KEY, next ? "on" : "off");
+    } catch {}
+    if (next) player.unlock();
+    else hush();
+  }, [voiceOn, player, hush]);
 
   /** The dog goes on speaking for `ms` after the text has landed; 0 stops it. */
   const speakFor = useCallback((ms: number) => {
@@ -151,11 +184,12 @@ function useChatState(): WindyChat {
       const last = ref.current.at(-1);
       if (last?.role === "assistant" && !last.content) ref.current = ref.current.slice(0, -1);
       flushNow();
+      hush();
       setError(MESSAGES[code] ?? MESSAGES.generic);
       setStatus("error");
       holdMood("sorry", true);
     },
-    [flushNow, holdMood],
+    [flushNow, holdMood, hush],
   );
 
   const run = useCallback(async () => {
@@ -165,6 +199,7 @@ function useChatState(): WindyChat {
     setError(null);
     setStatus("thinking");
     speakFor(0);
+    hush();
     if (moodTimer.current) clearTimeout(moodTimer.current);
     ref.current = [...ref.current, { id: ++idRef.current, role: "assistant", content: "", at: Date.now() }];
     flushNow();
@@ -195,6 +230,7 @@ function useChatState(): WindyChat {
       const decoder = new TextDecoder();
       let buf = "";
       let finished = false;
+      let talk: Talk | null = null;
       const handle = (line: string): boolean => {
         if (!line.trim()) return true;
         let ev: WindyEvent;
@@ -218,6 +254,13 @@ function useChatState(): WindyChat {
           ref.current = [...ref.current.slice(0, -1), { ...last, content: last.content + ev.text }];
           schedule();
           listeners.current.forEach((l) => l(ev.text));
+        } else if (ev.t === "say") {
+          // Out loud where there is a voice, starting while the rest is still being written.
+          if (!talk && wantsVoice.current && player.ready()) {
+            setVoicing("loading");
+            talk = player.start({ onStart: () => setVoicing("speaking"), onEnd: () => setVoicing("idle") });
+          }
+          talk?.add(ev.text, ev.voice, ev.clip);
         } else if (ev.t === "done") {
           finished = true;
         } else if (ev.t === "error") {
@@ -240,14 +283,18 @@ function useChatState(): WindyChat {
       if (!finished && !gotDelta) return fail("empty_response");
       flushNow();
       setStatus("idle");
-      if (gotDelta) speakFor(speechMs(ref.current.at(-1)?.content.length ?? 0) - (performance.now() - startedAt));
+      const said = ref.current.at(-1)?.content ?? "";
+      // Without a voice the dog mouths it in silence, as before.
+      const spoken = talk as Talk | null;
+      if (spoken) spoken.finish();
+      else if (gotDelta) speakFor(speechMs(said.length) - (performance.now() - startedAt));
       // Let the mood last a while, then settle.
       holdMood(replyMood, true);
     } catch (e) {
       if ((e as { name?: string }).name === "AbortError") return;
       fail("network");
     }
-  }, [fail, flushNow, schedule, holdMood, speakFor]);
+  }, [fail, flushNow, schedule, holdMood, speakFor, hush, player]);
 
   const send = useCallback(
     (text: string, topic?: string) => {
@@ -255,13 +302,18 @@ function useChatState(): WindyChat {
       if (!t || status === "thinking" || status === "responding") return;
       if (topic) setHandoff((h) => (h.need ? h : { ...h, need: topic }));
       lastUser.current = t;
+      // Browsers only let sound start from the visitor's own tap or key press: this is it.
+      if (wantsVoice.current) {
+        player.unlock();
+        if (player.ready()) player.warm();
+      }
       // Sent: the visitor has stopped typing.
       if (keyTimer.current) clearTimeout(keyTimer.current);
       setRecentKey(false);
       ref.current = [...ref.current, { id: ++idRef.current, role: "user", content: t, at: Date.now() }];
       void run();
     },
-    [run, status],
+    [run, status, player],
   );
 
   const stop = useCallback(() => {
@@ -271,7 +323,8 @@ function useChatState(): WindyChat {
     flushNow();
     setStatus("idle");
     speakFor(0);
-  }, [flushNow, speakFor]);
+    hush();
+  }, [flushNow, speakFor, hush]);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
@@ -283,7 +336,8 @@ function useChatState(): WindyChat {
     setHandoff({ open: false, need: "", sent: null });
     holdMood("neutral", false);
     speakFor(0);
-  }, [flushNow, holdMood, speakFor]);
+    hush();
+  }, [flushNow, holdMood, speakFor, hush]);
 
   const retry = useCallback(() => {
     if (status === "thinking" || status === "responding") return;
@@ -315,9 +369,13 @@ function useChatState(): WindyChat {
     keyTimer.current = setTimeout(() => setRecentKey(false), LISTEN_MS);
   }, []);
 
-  const activity: ChatActivity = status === "thinking" ? "thinking" : status === "responding" ? "talking" : typing || recentKey ? "listening" : speaking ? "talking" : "idle";
+  // With a voice the mouth waits for the sound: a dog that mouths words before they are heard looks wrong.
+  const waiting = voicing !== "speaking" && (status === "thinking" || voicing === "loading" || (status === "responding" && voiceAvailable && voiceOn && player.ready()));
+  const activity: ChatActivity = waiting ? "thinking" : status === "responding" || voicing === "speaking" ? "talking" : typing || recentKey ? "listening" : speaking ? "talking" : "idle";
 
-  return { messages, status, error, mode, provider, activity, mood, openedAt, send, stop, reset, retry, subscribe, wake, handoff, openHandoff, closeHandoff, markSent, reportComposer, reportKeystroke };
+  const voice = useMemo(() => ({ available: voiceAvailable, on: voiceOn, speaking: voicing === "speaking", toggle: toggleVoice, level: player.level }), [voiceAvailable, voiceOn, voicing, toggleVoice, player]);
+
+  return { voice, messages, status, error, mode, provider, activity, mood, openedAt, send, stop, reset, retry, subscribe, wake, handoff, openHandoff, closeHandoff, markSent, reportComposer, reportKeystroke };
 }
 
 const Context = createContext<WindyChat | null>(null);

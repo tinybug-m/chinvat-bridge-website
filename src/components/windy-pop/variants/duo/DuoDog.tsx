@@ -9,7 +9,7 @@ import type { Place } from "./compat";
 import { useStore, type Rect } from "./store";
 import styles from "./duo.module.css";
 
-const NO_FRAME: DogFrame = { place: null, vh: 0, look: null, talk: 0, heading: -1, sit: false };
+const NO_FRAME: DogFrame = { place: null, vh: 0, look: null, talk: 0, lip: -1, heading: -1, sit: false };
 const NO_OUT: DogOut = { box: null, arrived: false, moving: false };
 const NO_MIND: DogMind = { attention: "idle", mood: "neutral", cue: undefined };
 
@@ -248,6 +248,7 @@ export function DuoDog({ where, solo }: { where: Spot; /** The page's only stage
         attention={active ? m.attention : "idle"}
         mood={m.mood}
         talk={active ? f.talk : 0}
+        lip={active ? f.lip : -1}
         look={look}
         cue={active ? m.cue : undefined}
         className={styles.stage}

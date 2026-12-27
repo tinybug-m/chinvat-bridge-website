@@ -127,6 +127,35 @@
   }
 }
 
+/* Phones, typing: the dog and the chat share what the keyboard leaves (fitAboveKeyboard, DuoHero). The site's header steps aside. */
+@media (max-width: 63.99rem) {
+  .hero[data-chat][data-keyboard] {
+    --room: calc(100svh - var(--keyboard, 0px));
+  }
+
+  :global(body):has(.hero[data-chat][data-keyboard]) :global(header):not(.hero *) {
+    visibility: hidden;
+  }
+
+  .hero[data-chat][data-keyboard] .heroContainer {
+    padding-top: 0.5rem;
+  }
+
+  .hero[data-chat][data-keyboard] .heroGrid {
+    --win-h: max(2rem, min(var(--room) * 0.32, var(--room) - 12rem, 12rem));
+  }
+
+  .hero[data-chat][data-keyboard] .window {
+    margin: 0 0 0.5rem;
+  }
+
+  .hero[data-chat][data-keyboard] .heroChat {
+    height: calc(var(--room) - var(--win-h) - 1.75rem);
+    min-height: 9rem;
+    margin-top: 0.25rem;
+  }
+}
+
 .origin {
   justify-self: center;
   width: 1px;
@@ -180,6 +209,8 @@
 
   /* Wide, chat open: the copy steps back and the chat takes the whole column; nothing else moves. */
   .hero[data-chat] .heroGrid {
+    /* In a low window the whole chat still fits, field included: else typing pushes the page up and the dog off it. */
+    --H: min(clamp(34rem, calc(100svh - var(--duo-header) - 5rem), 50rem), max(18rem, calc(100svh - var(--keyboard, 0px) - var(--duo-header) - 3rem)));
     --win-h: var(--H);
     grid-template-areas: ". window" "head window" "below window" ". window";
   }

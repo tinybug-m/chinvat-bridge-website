@@ -11,6 +11,7 @@ export const EVENT_DELTA = "delta" as const;
 export const EVENT_DONE = "done" as const;
 export const EVENT_ERROR = "error" as const;
 export const EVENT_MOOD = "mood" as const;
+export const EVENT_SAY = "say" as const;
 
 /** How the model says it feels about its reply: the dog's face and body follow. */
 export const MOODS = ["neutral", "happy", "curious", "sorry", "excited"] as const;
@@ -23,6 +24,8 @@ export type WindyErrorCode = (typeof ERROR_CODES)[number];
 export type WindyEvent =
   | { t: typeof EVENT_MOOD; mood: Mood }
   | { t: typeof EVENT_DELTA; text: string }
+  /** A piece of the reply to say aloud, sent as soon as it is written. `voice` signs it for /api/windy-pop/speak; `clip` names its recording, if it has one. */
+  | { t: typeof EVENT_SAY; text: string; voice: string; clip?: string }
   | { t: typeof EVENT_DONE }
   | { t: typeof EVENT_ERROR; code: WindyErrorCode };
 

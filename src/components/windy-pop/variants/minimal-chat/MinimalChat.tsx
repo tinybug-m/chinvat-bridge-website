@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CloseIcon, PlaneIcon, RestartIcon, StopIcon, Ticks, WarnIcon, WindyMark } from "@/components/windy-pop/chat-icons";
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, CloseIcon, PlaneIcon, RestartIcon, StopIcon, Ticks, VoiceIcon, WarnIcon, WindyMark } from "@/components/windy-pop/chat-icons";
 import { Handoff } from "@/components/windy-pop/Handoff";
 import { Markdown } from "@/components/windy-pop/Markdown";
 import { parseMarkdown } from "@/components/windy-pop/markdown";
@@ -33,7 +33,7 @@ type Row = { key: string; role: "user" | "assistant"; content: string; at: numbe
 /** `floating`: the chat floats over the page, so it takes a plain sheet and stays above a phone's keyboard. */
 export function MinimalChat({ floating = false, onClose }: { floating?: boolean; onClose?: () => void }) {
   const chat = useWindyChat();
-  const { messages, status, error, mode, activity, send, stop, reset, retry, wake, handoff, openHandoff, closeHandoff, markSent, reportComposer, reportKeystroke } = chat;
+  const { messages, status, error, mode, activity, send, stop, reset, retry, wake, handoff, openHandoff, closeHandoff, markSent, reportComposer, reportKeystroke, voice } = chat;
   const id = useId();
   const [draft, setDraft] = useState("");
   const [away, setAway] = useState(false);
@@ -153,7 +153,7 @@ export function MinimalChat({ floating = false, onClose }: { floating?: boolean;
   ];
   const lastIndex = messages.length - 1;
   const deliveredFrom = (index: number) => messages.slice(index + 1).some((m) => m.role === "assistant" && m.content);
-  const typingNow = status === "thinking" ? "thinking…" : status === "responding" ? "typing…" : activity === "listening" ? "listening…" : null;
+  const typingNow = status === "thinking" ? "thinking…" : status === "responding" ? "typing…" : voice.speaking ? "talking…" : activity === "listening" ? "listening…" : null;
   const statusLine = typingNow ?? "AI assistant";
   const note = mode === "mock" ? "Local mock replies: no AI model is connected." : mode === "unconfigured" ? "Chat is not set up in this environment." : "AI replies can be wrong. Please don’t share anything confidential.";
   const showChips = !hasUser;
@@ -190,6 +190,11 @@ export function MinimalChat({ floating = false, onClose }: { floating?: boolean;
       <RestartIcon />
     </button>
   ) : null;
+  const voiceButton = voice.available ? (
+    <button type="button" className={styles.iconButton} onClick={voice.toggle} aria-pressed={voice.on} aria-label="Windy’s voice" title={voice.on ? "Turn Windy’s voice off" : "Turn Windy’s voice on"}>
+      <VoiceIcon on={voice.on} />
+    </button>
+  ) : null;
   const closeButton = onClose ? (
     <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Back" title="Back">
       <CloseIcon />
@@ -214,6 +219,7 @@ export function MinimalChat({ floating = false, onClose }: { floating?: boolean;
         </div>
         <div className={styles.tools}>
           {teamButton}
+          {voiceButton}
           {restartButton}
           {closeButton}
         </div>

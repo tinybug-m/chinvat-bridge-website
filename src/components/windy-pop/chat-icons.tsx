@@ -7,6 +7,12 @@ export const ArrowUpIcon = () => (
     <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
   </svg>
 );
+export const VoiceIcon = ({ on }: { on: boolean }) => (
+  <svg {...base}>
+    <path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5Z" />
+    {on ? <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.7a7.5 7.5 0 0 1 0 10.6" /> : <path d="m16 9.5 5 5M21 9.5l-5 5" />}
+  </svg>
+);
 export const StopIcon = () => (
   <svg {...base}>
     <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" stroke="none" />

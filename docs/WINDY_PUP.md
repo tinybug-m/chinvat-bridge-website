@@ -35,6 +35,24 @@ the hero instead. Until the live dog is drawn the hero shows the same drawing in
 key in `.env.local` the chat gives labelled mock replies. `LLM_API_KEY` (any OpenAI-compatible API) wins over
 `GEMINI_API_KEY`; see `.env.example`.
 
+## The voice
+
+Replies are also spoken when `VOICE_BASE_URL` and `VOICE_API_KEY` are set (`src/lib/windy-pop/speech.ts`). The voice is our
+own service (Kitten TTS 2 nano, Apache-2.0) on the main server, reached through its Cloudflare tunnel, so a new server address
+changes nothing here. The chat cuts the reply into pieces while the model is still
+writing (`speech-text.ts`), signs each and sends it as a `say` event; `/api/windy-pop/speak` turns signed pieces into sound and runs
+in Frankfurt, near the voice (`vercel.json`). Long replies are read to about 420 characters.
+Replies begin with an opener recorded in advance (`OPENERS`, files in `public/windy-pop/openers`), so the first words play at once and
+cover the time the next sentence takes. `record_openers.py` of the voice service makes the files again. `components/windy-pop/voice.ts` plays it; its loudness moves the mouth (the scene's `lip` input).
+
+When the voice service is slow, busy or down, the reply is on the screen as usual and only the sound is missing:
+
+| Where | What it does |
+|---|---|
+| Service | One sentence at a time, first words first, five waiting, then `503` at once (the browser tries once more); a memory cap; restarted if it stops or gets stuck |
+| Website server | 12 s limit a request; after 3 failures in a row it rests for 60 s and tells new chats there is no voice |
+| Browser | Waits 8 s for the first words, 6 s between pieces; after 2 silent replies it stops asking for 2 minutes |
+
 ## Before turning the chat on in production
 
 A paid model key with a budget cap, a shared rate limit (today's is in memory, one per instance), a privacy page

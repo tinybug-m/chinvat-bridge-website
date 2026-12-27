@@ -37,3 +37,19 @@ export async function chatBudget(limiter: Limiter, address: string, env: { WINDY
   if (await limiter("windy-pop-chat-global", "all", global)) return { ok: false, scope: "global", retryAfter: 3600 };
   return { ok: true };
 }
+
+/* The voice (speech.ts) runs on one small server, so it has its own limits. One reply is about four to six pieces. */
+export const VOICE_ADDRESS_WINDOWS: RateWindow[] = [
+  { name: "1m", limit: 45, windowSeconds: 60 },
+  { name: "1d", limit: 400, windowSeconds: 24 * 60 * 60 },
+];
+export const DEFAULT_VOICE_DAILY_LIMIT = 3000;
+
+/** Counts one spoken piece. Past the limit the reply is still on the screen, only silent. */
+export async function voiceBudget(limiter: Limiter, address: string, env: { WINDY_VOICE_DAILY_LIMIT?: string }): Promise<BudgetResult> {
+  if (await limiter("windy-pop-voice", address, VOICE_ADDRESS_WINDOWS)) return { ok: false, scope: "address", retryAfter: 60 };
+  const parsed = Number.parseInt(env.WINDY_VOICE_DAILY_LIMIT ?? "", 10);
+  const limit = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 1_000_000) : DEFAULT_VOICE_DAILY_LIMIT;
+  if (await limiter("windy-pop-voice-global", "all", [{ name: "1d", limit, windowSeconds: 24 * 60 * 60 }])) return { ok: false, scope: "global", retryAfter: 3600 };
+  return { ok: true };
+}

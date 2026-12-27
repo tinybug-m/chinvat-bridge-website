@@ -28,7 +28,7 @@ export type AnchorName = (typeof ANCHORS)[number];
  * screen, so it reads the place as a distance up from `vh`: a phone's address bar sliding in or out
  * changes `vh` but never where the dog stands.
  */
-export type DogFrame = { place: Place | null; vh: number; look: Point | null; talk: number; heading: number; sit: boolean };
+export type DogFrame = { place: Place | null; vh: number; look: Point | null; talk: number; lip: number; heading: number; sit: boolean };
 /** `box`: the corner dog's, in its bottom-anchored layer (DuoDog), not the viewport. */
 export type DogOut = { box: Rect | null; arrived: boolean; moving: boolean };
 export type DogMind = { attention: Attention; mood: Mood; cue: { name: CueName; id: number } | undefined };
@@ -102,7 +102,7 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
   const [heroChat, setHeroChat] = useState(false);
   const [panel, setPanel] = useState(false);
 
-  const [frame] = useState(() => createStore<DogFrame>({ place: null, vh: 0, look: null, talk: 0, heading: LEFT, sit: false }));
+  const [frame] = useState(() => createStore<DogFrame>({ place: null, vh: 0, look: null, talk: 0, lip: -1, heading: LEFT, sit: false }));
   const [out] = useState(() => createStore<DogOut>({ box: null, arrived: false, moving: false }));
   const [head] = useState(() => createStore<Point | null>(null));
   const [mind] = useState(() => createStore<DogMind>({ attention: "idle", mood: "neutral", cue: undefined }));
@@ -110,6 +110,8 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
   const anchors = useRef<Partial<Record<AnchorName, HTMLElement | null>>>({});
   const live = useRef({ spot: "hero" as Spot, heroChat: false, panel: false, wide: true, talk: 0, saying: false, until: 0, last: 0, pointer: null as (Point & { at: number }) | null });
   const raf = useRef(0);
+  const { activity, mood, subscribe, voice } = useWindyChat();
+  const voiceLevel = voice.level;
   const opener = useRef<HTMLElement | null>(null);
   const cueId = useRef(0);
 
@@ -189,6 +191,8 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
 
       // The speech envelope falls between chunks.
       l.talk = Math.max(0, l.talk - dt * 4.5);
+      // Spoken aloud, the mouth follows the sound itself.
+      const lip = voiceLevel();
 
       const prev = frame.get();
       const changed =
@@ -196,11 +200,12 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
         prev.place?.anchor !== place?.anchor ||
         moved(prev.look, look, 2) ||
         Math.abs(prev.talk - l.talk) > 0.02 ||
+        Math.abs(prev.lip - lip) > 0.02 ||
         prev.heading !== heading ||
         prev.sit !== sit;
-      if (changed) frame.set({ place, vh, look, talk: l.talk < 0.02 ? 0 : l.talk, heading, sit });
+      if (changed) frame.set({ place, vh, look, talk: l.talk < 0.02 ? 0 : l.talk, lip, heading, sit });
 
-      if (now < l.until || l.talk > 0) raf.current = requestAnimationFrame((t) => loop.current(t));
+      if (now < l.until || l.talk > 0 || lip >= 0) raf.current = requestAnimationFrame((t) => loop.current(t));
       else l.last = 0;
     };
     kick(400);
@@ -229,7 +234,7 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
       window.removeEventListener("pointermove", onPointer);
       watch.disconnect();
     };
-  }, [frame, mind, kick]);
+  }, [frame, mind, kick, voiceLevel]);
 
   // One stable ref callback per anchor.
   const [refs] = useState(() => {
@@ -250,7 +255,6 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
 
   // The conversation drives the dog: what it is doing (listening, thinking, talking), the mood of
   // the reply, and a pulse of the mouth for each streamed piece of text.
-  const { activity, mood, subscribe } = useWindyChat();
   // A speech bubble's line is said too, unless the conversation has the dog doing something else.
   const [saying, setSaying] = useState(false);
   const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -284,6 +288,9 @@ function Director({ chat, children }: { chat: boolean; children: ReactNode }) {
       }),
     [subscribe, kick],
   );
+  useEffect(() => {
+    if (voice.speaking) kick(400);
+  }, [voice.speaking, kick]);
 
   const value = useMemo<Duo>(
     () => ({
