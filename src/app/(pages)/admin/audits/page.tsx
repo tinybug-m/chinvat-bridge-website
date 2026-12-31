@@ -23,6 +23,8 @@ const OUTCOME_LABELS: Record<string, string> = {
   failed: "Failed",
   "limited-visitor": "Rate-limited",
   "limited-host": "Rate-limited (site)",
+  "limited-pages": "Refused (3 pages a day)",
+  saved: "Saved report shown",
 };
 
 interface Run {

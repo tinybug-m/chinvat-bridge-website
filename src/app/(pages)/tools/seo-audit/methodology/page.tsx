@@ -9,6 +9,7 @@ import { getSiteChrome } from "@/lib/content/read";
 import { pageMetadata } from "@/lib/metadata";
 import { SHARE_IMAGE } from "@/lib/seo-audit/share";
 import { CRAWLERS } from "@/lib/seo-audit/crawlers";
+import { PAGES_PER_DAY, RECHECKS_PER_DAY, SAVED_HOURS } from "@/lib/seo-audit/limits";
 import { METHOD_SECTIONS, METHOD_UPDATED } from "@/lib/seo-audit/methodology";
 import { CATEGORIES, CRITICAL_CAP, EXCELLENT_MIN, GOOD_MIN, MANY_PROBLEMS_CAP, MOBILE_CAP, NOT_EXCELLENT_CAP, NOT_GOOD_CAP, PROBLEMS_FOR_MANY, PROBLEMS_FOR_SEVERAL, RECOMMENDATIONS_FOR_NOT_EXCELLENT, RECOMMENDATIONS_FOR_NOT_GOOD, RECOMMENDATIONS_FOR_SEVERAL, SEVERAL_ISSUES_CAP, SLOW_CAP } from "@/lib/seo-audit/score";
 
@@ -41,7 +42,8 @@ const LIMITS = [
   { title: "Our server, not Google's", body: "Response times are measured once from our server. Firewalls may treat our request differently from Googlebot's, which is why bot protection is reported as not checked." },
   { title: "Permission, not access", body: "robots.txt says what a crawler is allowed to do. Whether a firewall lets it through can only be seen by the crawler itself, so the audit never claims a crawler can reach a page." },
   { title: "Eligibility, not a guarantee", body: "Structured data with every required property can earn a rich result; Google decides whether to show one. Nothing here measures rankings." },
-  { title: "Reports aren't kept", body: "We keep a short record of each audit (the address, the score and when), not the report. A shareable link runs the audit again. Each visitor and each audited site can be checked a limited number of times per hour." },
+  { title: "Addresses without the “?”", body: "Anything after a “?” is left out of the address, and links, sitemaps and redirects that need one are not opened. An image is tested without it, and only counted when it loads." },
+  { title: "A few pages a day, saved for a day", body: `Each website gets ${PAGES_PER_DAY} different pages in ${SAVED_HOURS} hours, counted across everyone. A report is shown again for ${SAVED_HOURS} hours instead of visiting the site, and “Check again” makes a new one up to ${RECHECKS_PER_DAY} times a day per website. We also keep a short record of each audit (the address, the score and when).` },
 ];
 
 const ROLE_LABEL = { search: "Search", user: "Fetches when someone asks", training: "Model training" } as const;

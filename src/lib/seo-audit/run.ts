@@ -17,7 +17,7 @@ import { checkUrl, withoutTracking } from "./url";
  * http:// and www twins, a made-up address (does a missing page answer 404?), the canonical target,
  * the og:image, and a sample of the page's links, the first few internal ones read as pages so titles
  * and descriptions can be compared across the site; then the checks. Every fetch goes through ./fetch, which
- * refuses private addresses and asks ./politeness first (robots.txt, Crawl-delay, 429). Bounded throughout: sizes, timeouts and the number of links tested.
+ * refuses private addresses and any address with a "?", and asks ./politeness first (robots.txt, Crawl-delay, 429). Bounded throughout: sizes, timeouts and the number of links tested.
  * When bot protection answers instead of the page (./challenge), the page is not read: the site-wide
  * checks that could still be made are reported, and Google's speed data, when it comes, gives a
  * partial score (report.ts withPerformance, score.ts partialScore).
@@ -136,6 +136,21 @@ async function samplePage(url: string): Promise<LinkResult & { page: SampledPage
   }
 }
 
+/**
+ * Checks an image without the "?" part of its address, which our checker never sends (fetch.ts): photo.jpg?v=3
+ * is photo.jpg. Loading proves the image is there. A failure proves nothing, as the missing part may be why,
+ * and its size may not be the size visitors get, so neither is reported.
+ */
+async function checkImage(url: string): Promise<LinkResult> {
+  const bare = new URL(url);
+  if (!bare.search) return checkLink(url);
+  const unknown: LinkResult = { status: null, outcome: "unknown", redirected: false, finalUrl: null, contentType: null };
+  if (!/\.(avif|webp|jpe?g|png|gif|svg|ico)$/i.test(bare.pathname)) return unknown;
+  bare.search = "";
+  const result = await checkLink(bare.href);
+  return result.outcome === "ok" && /^image\//i.test(result.contentType ?? "image/") ? { ...result, bytes: undefined } : unknown;
+}
+
 function linkSample(page: ParsedPage, pageUrl: string): { url: string; internal: boolean }[] {
   const seen = new Set<string>([pageUrl]);
   const pick = (internal: boolean, limit: number) =>
@@ -143,6 +158,8 @@ function linkSample(page: ParsedPage, pageUrl: string): { url: string; internal:
       // Cloudflare's /cdn-cgi/ links (email protection, challenge pages) are rewritten by its script: not real pages.
       .filter((l) => l.url && l.internal === internal && !/\bnofollow\b/.test(l.rel) && !new URL(l.url).pathname.startsWith("/cdn-cgi/"))
       .map((l) => l.url as string)
+      // Never opened (fetch.ts), so the sample goes to links that can be.
+      .filter((u) => !new URL(u).search)
       .filter((u) => !seen.has(u) && seen.add(u))
       .slice(0, limit)
       .map((url) => ({ url, internal }));
@@ -162,7 +179,11 @@ async function readSitemapSignal(candidates: { url: string; source: "robots" | "
   for (const candidate of candidates) {
     const target = checkUrl(new URL(candidate.url));
     if (!target.ok) continue;
-    const fetched = await settle(fetchFollowing(target.url, { maxBytes: 10_000_000, timeoutMs: 10_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5", purpose: "page" }));
+    const fetched = await fetchFollowing(target.url, { maxBytes: 10_000_000, timeoutMs: 10_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5", purpose: "page" }).catch((error: unknown) =>
+      error instanceof FetchFailure && error.code === "query" ? ("query" as const) : null,
+    );
+    // It is there, at an address our checker never opens (fetch.ts): not the same as missing.
+    if (fetched === "query") return { signal: { url: candidate.url, status: null, kind: "unreachable", urlCount: 0, listsPage: null, source: candidate.source }, xml: null };
     if (!fetched) continue;
     // A refusal or challenge says nothing about whether the sitemap exists; a 404 says it doesn't.
     if (detectBlock(fetched.response.status, fetched.response.headers, fetched.response.status >= 400 ? decodeBody(fetched.response) : "") || fetched.response.status === 401) {
@@ -209,7 +230,7 @@ async function sitemapUrls(sitemap: SiteSignals["sitemap"], xml: string | null, 
   if (!sitemap || !xml) return [];
   let urls = sitemap.kind === "urlset" ? locs(xml) : [];
   if (sitemap.kind === "index") {
-    const child = locs(xml).map(publicUrl).find((u): u is URL => u !== null);
+    const child = locs(xml).map(publicUrl).find((u): u is URL => u !== null && !u.search);
     const fetched = child ? await settle(fetchFollowing(child, { maxBytes: 10_000_000, timeoutMs: 8_000, maxHops: 3, accept: "application/xml,text/xml;q=0.9,*/*;q=0.5", purpose: "page" })) : null;
     if (fetched && fetched.response.status < 300) {
       let body: Buffer | null = fetched.response.body;
@@ -224,7 +245,7 @@ async function sitemapUrls(sitemap: SiteSignals["sitemap"], xml: string | null, 
       if (/<urlset[\s>]/i.test(childXml)) urls = locs(childXml);
     }
   }
-  urls = urls.filter((u) => u !== pageUrl && publicUrl(u) !== null);
+  urls = urls.filter((u) => u !== pageUrl && publicUrl(u)?.search === "");
   if (urls.length <= SITEMAP_SAMPLE) return urls;
   const step = urls.length / SITEMAP_SAMPLE;
   return Array.from({ length: SITEMAP_SAMPLE }, (_, i) => urls[Math.floor(i * step)]);
@@ -272,7 +293,7 @@ async function readOgImage(page: ParsedPage, finalUrl: URL): Promise<SiteSignals
     return null;
   }
   if (!/^https?:$/.test(image.protocol)) return null;
-  const result = await checkLink(image.href);
+  const result = await checkImage(image.href);
   return { url: image.href, status: result.status, outcome: result.outcome, contentType: result.contentType };
 }
 
@@ -303,7 +324,7 @@ function urlVariants(page: ParsedPage, finalUrl: URL): string[] {
   for (const link of page.links) {
     if (!link.url || !link.internal) continue;
     const target = new URL(link.url);
-    if (target.host === finalUrl.host && target.pathname.replace(/[^/]*$/, "") === dir && /\/index\.(html?|php|asp|aspx|shtml|jsp)$/i.test(target.pathname) && target.href !== finalUrl.href) {
+    if (!target.search && target.host === finalUrl.host && target.pathname.replace(/[^/]*$/, "") === dir && /\/index\.(html?|php|asp|aspx|shtml|jsp)$/i.test(target.pathname) && target.href !== finalUrl.href) {
       variants.add(target.href);
     }
   }
@@ -397,7 +418,7 @@ async function audit(target: URL, onStage: (stage: AuditStage) => void, polite: 
   const canonicalPromise = page ? readCanonical(page, response.headers.link, finalUrl) : Promise.resolve(null);
   const ogImagePromise = page ? readOgImage(page, finalUrl) : Promise.resolve(null);
   const imagesPromise = pool(page ? imageSample(page, finalUrl) : [], LINK_SAMPLE.concurrency, async (url) => {
-    const { status, outcome, contentType, bytes } = await checkLink(url);
+    const { status, outcome, contentType, bytes } = await checkImage(url);
     return { url, status, outcome, contentType, bytes: bytes ?? null };
   }, samplingUntil);
   const variantsPromise = pool(page ? urlVariants(page, finalUrl) : [], 3, async (url) => {

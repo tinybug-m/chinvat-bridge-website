@@ -93,8 +93,9 @@ push it to `main` when it is finished, then remove the folder and update the mai
   Windy Pup chat where `isChatAvailable()`) → `actions/enquiry.ts`: stores the lead in `public.enquiries`
   (worked in `/admin/enquiries`), then emails it (Gmail SMTP via `src/lib/mail.ts`; logs instead in dev).
 - **SEO audit tool** (`/tools/seo-audit`, method at `/tools/seo-audit/methodology`): pages in `app/(pages)/tools/seo-audit`,
-  UI in `components/seo-audit/`, streaming API `api/seo-audit` (rate-limited per visitor and per audited host; one
-  `[seo-audit] audit` log line per run), engine in `src/lib/seo-audit/` (`fetch.ts` refuses private addresses at
+  UI in `components/seo-audit/`, streaming API `api/seo-audit` (rate-limited per visitor; per website `limits.ts` allows 3 pages
+  and 3 "check again" runs a day, a report is shown again for 24 h from `public.seo_audit_reports` (`saved.ts`), and `fetch.ts`
+  never requests an address with a query string; one `[seo-audit] audit` log line per run), engine in `src/lib/seo-audit/` (`fetch.ts` refuses private addresses at
   connect time; `checks.ts` holds every check; `directives.ts` reads robots rules as Google does; `score.ts` the weights, caps and label;
   `report.ts` the one scoring path, before and after PageSpeed; `challenge.ts` spots bot protection, which
   gets no score; `crawlers.ts` the AI crawlers; `schema-rules.ts` Google's rich-result requirements;

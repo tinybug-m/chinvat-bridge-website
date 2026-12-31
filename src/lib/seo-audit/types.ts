@@ -181,6 +181,8 @@ export interface AuditReport {
 
 /** The API streams these as newline-delimited JSON. */
 export type AuditEvent =
+  /** The report that follows was made earlier, at this ISO time, and the website was not visited again. */
+  | { type: "saved"; at: string }
   | { type: "stage"; stage: AuditStage }
   | { type: "report"; report: AuditReport }
   /** PageSpeed results and the report rescored with them; or why they're missing. */

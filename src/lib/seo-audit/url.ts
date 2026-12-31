@@ -79,7 +79,8 @@ export type TargetResult = { ok: true; url: URL } | { ok: false; reason: string 
 
 /**
  * The visitor's input as a fetchable URL: https:// is assumed when no scheme is given, and only
- * public web addresses on the standard ports pass. The reason is shown to the visitor.
+ * public web addresses on the standard ports pass. Everything after a "?" is dropped: the checker never
+ * sends a query string (fetch.ts). The reason is shown to the visitor.
  */
 export function normaliseTarget(input: unknown): TargetResult {
   if (typeof input !== "string") return { ok: false, reason: "Enter a web address to audit." };
@@ -93,6 +94,9 @@ export function normaliseTarget(input: unknown): TargetResult {
   } catch {
     return { ok: false, reason: "That doesn’t look like a web address. Try something like example.com." };
   }
+  url.search = "";
+  // "example.com." is example.com: one website, with one day's limit.
+  url.hostname = url.hostname.replace(/\.$/, "");
   return checkUrl(url);
 }
 

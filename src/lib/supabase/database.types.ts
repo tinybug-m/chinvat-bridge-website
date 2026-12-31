@@ -469,6 +469,27 @@ export type Database = {
         }
         Relationships: []
       }
+      seo_audit_reports: {
+        Row: {
+          created_at: string
+          page: string
+          performance: Json | null
+          report: Json
+        }
+        Insert: {
+          created_at?: string
+          page: string
+          performance?: Json | null
+          report: Json
+        }
+        Update: {
+          created_at?: string
+          page?: string
+          performance?: Json | null
+          report?: Json
+        }
+        Relationships: []
+      }
       seo_audit_submissions: {
         Row: {
           created_at: string

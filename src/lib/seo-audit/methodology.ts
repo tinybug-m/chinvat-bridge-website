@@ -26,7 +26,7 @@ export interface MethodSection {
 
 const GOOGLE = "https://developers.google.com/search/docs";
 
-export const METHOD_UPDATED = "2026-12-17";
+export const METHOD_UPDATED = "2026-12-31";
 
 export const METHOD_SECTIONS: MethodSection[] = [
   {

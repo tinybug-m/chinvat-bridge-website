@@ -6,6 +6,7 @@ import { SiteShell } from "@/components/templates/SiteShell";
 import { CONTACT_EMAIL, SITE_URL } from "@/lib/constants";
 import { getSiteChrome } from "@/lib/content/read";
 import { pageMetadata } from "@/lib/metadata";
+import { PAGES_PER_DAY, RECHECKS_PER_DAY, SAVED_HOURS } from "@/lib/seo-audit/limits";
 import { BOT_TOKEN } from "@/lib/seo-audit/politeness";
 import { SHARE_IMAGE } from "@/lib/seo-audit/share";
 import { DIRECTORY_PATH } from "@/lib/seo-audit/web-bot-auth";
@@ -29,11 +30,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const BEHAVIOUR = [
   { title: "It comes when someone asks", body: "Each visit starts with a person entering an address in our free SEO audit. It never crawls on a schedule or works through a whole site." },
-  { title: "It reads very little", body: "The page entered, robots.txt, the sitemap, and a sample of links, images and pages to see whether they work. A site can only be audited a limited number of times an hour." },
+  { title: "It reads very little", body: `The page entered, robots.txt, the sitemap, and a sample of links, images and pages to see whether they work. No website gets more than ${PAGES_PER_DAY} different pages and ${PAGES_PER_DAY + RECHECKS_PER_DAY} audits in 24 hours, whoever asks.` },
+  { title: "It never sends a query", body: "Anything after a “?” in an address is left out, and links, images, sitemaps and redirects that need one are not opened." },
   { title: "It obeys robots.txt", body: "On every site it requests pages from. It follows the rules for its own name, or the rules for all crawlers when there are none. If robots.txt fails to load, it reads only the page entered and the sitemap, and skips the sample." },
   { title: "It slows down when asked", body: "Crawl-delay spaces out the sampled requests. After a 429 (too many requests) it makes no more requests to that site during the audit, apart from reading robots.txt." },
   { title: "It never pretends", body: "It always gives its real name. It doesn’t imitate a browser or a search engine, solve bot challenges or hide where it comes from." },
-  { title: "It keeps almost nothing", body: "A short record of each audit: the address, the score and when. Page content isn’t stored, sold or used to train AI." },
+  { title: "It keeps almost nothing", body: `A short record of each audit: the address, the score and when. The report, which quotes the page’s title, headings and similar details, is shown again for ${SAVED_HOURS} hours and then deleted when another audit is saved. The page itself isn’t stored, and nothing is sold or used to train AI.` },
 ];
 
 function Code({ children }: { children: string }) {

@@ -106,3 +106,35 @@ test("the progress panel keeps moving while the audit runs, and goes when it end
   await expect(panel).toHaveCount(0);
   await expect(page.getByText("Stopped.")).toBeVisible();
 });
+
+test("a page checked earlier shows its saved report, and stays on screen when checking again is refused", async ({ page }) => {
+  await show(page, []);
+  const report: AuditReport = {
+    requestedUrl: URL_,
+    finalUrl: URL_,
+    auditedAt: "2026-12-17T10:00:00Z",
+    crawlers: [],
+    facts: { finalUrl: URL_, status: 200, redirects: [], contentType: "text/html", title: "Example", description: null, canonical: null, robots: null, lang: "en", h1: [], headings: [], wordCount: 400, internalLinks: 5, externalLinks: 1, images: 0, imagesWithoutAlt: 0, structuredDataTypes: [], htmlBytes: 1000, transferBytes: 500, responseMs: 100, compression: "br", server: null },
+    ...scoreReport(BASE),
+  };
+  const events: AuditEvent[] = [
+    { type: "saved", at: new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString() },
+    { type: "report", report },
+    { type: "performance", performance: FAST, report: withPerformance(report, FAST) },
+    { type: "done" },
+  ];
+  const asked: unknown[] = [];
+  await page.unroute("**/api/seo-audit");
+  await page.route("**/api/seo-audit", (route) => {
+    const body = route.request().postDataJSON() as { fresh?: boolean };
+    asked.push(body);
+    if (body.fresh) return route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "limited", message: "example.com has been checked again 3 times today." } }) });
+    return route.fulfill({ contentType: "application/x-ndjson", body: events.map((e) => `${JSON.stringify(e)}\n`).join("") });
+  });
+  await page.getByRole("button", { name: "Run the audit" }).click();
+  await expect(page.getByText("Checked 3 hours ago.")).toBeVisible();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText("example.com has been checked again 3 times today. This report was made 3 hours ago.")).toBeVisible();
+  await expect(page.getByRole("article", { name: "example.com" })).toBeVisible();
+  expect(asked).toEqual([{ url: "example.com" }, { url: "example.com", fresh: true }]);
+});

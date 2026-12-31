@@ -9,6 +9,7 @@ import { getPublishedPosts } from "@/lib/blog";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { getSiteChrome } from "@/lib/content/read";
 import { pageMetadata } from "@/lib/metadata";
+import { PAGES_PER_DAY, RECHECKS_PER_DAY, SAVED_HOURS } from "@/lib/seo-audit/limits";
 import { SHARE_IMAGE } from "@/lib/seo-audit/share";
 
 /*
@@ -86,6 +87,11 @@ const FAQ = [
       "No. It audits the page you enter in depth, together with the site-wide signals that affect it: robots.txt, the sitemap and a sample of its URLs, the http and www versions of the domain, what a missing page answers, and up to 8 of the pages it links to, read to catch shared titles and descriptions. Problems that need every page, such as orphan pages, need a full crawl.",
   },
   {
+    question: `Why only ${PAGES_PER_DAY} pages per website?`,
+    answer:
+      `So nobody can use this tool to bother or test somebody else's website. Each website gets ${PAGES_PER_DAY} different pages in ${SAVED_HOURS} hours, counted across everyone who uses the tool. A page that was already checked shows its saved report instead of visiting the site again, and “Check again” makes a new one, up to ${RECHECKS_PER_DAY} times a day per website. Anything after a “?” in an address is left out, and our checker never sends it.`,
+  },
+  {
     question: "Does it see content loaded by JavaScript?",
     answer:
       "It reads the HTML as your server sends it, which is what every crawler sees first. If most of the page only appears after JavaScript runs, the audit says so, because many crawlers and AI assistants never run it.",
@@ -98,7 +104,7 @@ const FAQ = [
   {
     question: "Do you keep the sites I audit?",
     answer:
-      "We keep a short record of each audit: the address checked, its score and when, so we can see how the tool is used. Not the full report, and not your IP address. Your browser keeps the report for half an hour, so refreshing the page shows it again instantly; “Run a fresh audit” checks the site anew after you change something. A shared link opened elsewhere runs the audit again. To protect the sites being checked, each visitor and each site can be audited a limited number of times per hour.",
+      `We keep a short record of each audit: the address checked, its score and when, so we can see how the tool is used, but not your IP address. The full report is kept so it can be shown again for ${SAVED_HOURS} hours to anyone who checks the same page, including from a shared link. It is deleted once it is older than that and another audit is saved. Your browser also keeps a copy for half an hour, so refreshing the page is instant.`,
   },
 ];
 

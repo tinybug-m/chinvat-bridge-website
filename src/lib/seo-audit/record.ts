@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { DAY_SECONDS, pageKey, siteOf } from "./limits";
 
 /*
  * Saves each website submitted to the SEO audit tool in public.seo_audit_submissions (migrations
@@ -9,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * not break somebody's audit.
  */
 
-export type AuditOutcome = "completed" | "blocked" | "unreachable" | "failed" | "limited-visitor" | "limited-host";
+export type AuditOutcome = "completed" | "blocked" | "unreachable" | "failed" | "saved" | "limited-visitor" | "limited-host" | "limited-pages";
 
 export interface AuditSubmission {
   url: string;
@@ -71,5 +72,29 @@ export async function finishAuditSubmission(id: number | null, submission: Audit
     if (error) throw error;
   } catch (error) {
     fail("update", submission, error);
+  }
+}
+
+/**
+ * The pages of this website our checker was sent to in the last 24 hours, before this submission, or null
+ * when the database could not say. Runs answered from a saved report or turned away visited nothing.
+ */
+export async function pagesAuditedToday(id: number | null, hostname: string): Promise<string[] | null> {
+  if (id === null) return null;
+  const site = siteOf(hostname);
+  try {
+    const { data, error } = await createAdminClient()
+      .from("seo_audit_submissions")
+      .select("url")
+      .in("host", [site, `www.${site}`])
+      .in("outcome", ["started", "completed", "blocked", "unreachable", "failed"])
+      .gt("created_at", new Date(Date.now() - DAY_SECONDS * 1000).toISOString())
+      .lt("id", id)
+      .limit(200);
+    if (error) throw error;
+    return data.map((row) => pageKey(new URL(row.url)));
+  } catch (error) {
+    console.error("[seo-audit] could not count the pages audited today", error);
+    return null;
   }
 }

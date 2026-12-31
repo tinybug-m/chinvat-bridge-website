@@ -56,7 +56,7 @@ export function classifyLink(status: number | null, failure?: string | null, blo
 export interface SiteSignals {
   /** blocked: bot protection answered instead of robots.txt. */
   robots: { url: string; status: number | null; text: string | null; blocked?: boolean };
-  /** unreachable: the sitemap answered with a refusal, a challenge or a rate limit, so we can't say whether it exists. */
+  /** unreachable: the sitemap answered with a refusal, a challenge or a rate limit (or, with no status, has a "?" and was not asked), so we can't say whether it exists. */
   sitemap: { url: string; status: number | null; kind: "urlset" | "index" | "invalid" | "unreachable"; urlCount: number; listsPage: boolean | null; source: "robots" | "default" } | null;
   /** What http:// on the same host does. */
   http: { status: number | null; location: string | null } | null;
@@ -441,7 +441,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       push("indexing", "sitemap-health", "pass", 3, `The ${plural(checkedCount, "sitemap URL")} we could check answer without redirects`, "None is missing or moved.");
     }
   } else if (site.sitemap && site.sitemap.kind === "unreachable") {
-    push("indexing", "sitemap", "unverified", 0, `The sitemap refused our request (HTTP ${site.sitemap.status})`, "Bot protection or a rate limit answered instead, so we can't say whether it exists or is valid.", "Check its status in Google Search Console's Sitemaps report.", [site.sitemap.url]);
+    push("indexing", "sitemap", "unverified", 0, site.sitemap.status === null ? "The sitemap's address has a “?” in it" : `The sitemap refused our request (HTTP ${site.sitemap.status})`, site.sitemap.status === null ? "Our checker never opens such addresses, so we can't say whether it exists or is valid. Search engines can." : "Bot protection or a rate limit answered instead, so we can't say whether it exists or is valid.", "Check its status in Google Search Console's Sitemaps report.", [site.sitemap.url]);
   } else if (site.sitemap && site.sitemap.kind === "invalid") {
     push("indexing", "sitemap", "fail", 2, "The sitemap is not valid XML", "Search engines ignore a sitemap they cannot parse.", "Generate the sitemap with your CMS or framework and check it against the sitemap protocol.", [site.sitemap.url]);
   } else {
@@ -605,7 +605,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
     } else if (target.outcome === "ok" && target.redirected) {
       push("indexing", "canonical-target", "warn", 4, "The canonical URL redirects", "A canonical should name the final address. One that redirects is a weaker, mixed signal.", "Point the canonical at the address the redirect ends on.", [target.url]);
     } else if (target.outcome !== "ok") {
-      push("indexing", "canonical-target", "unverified", 0, "We couldn't check the canonical URL", "It refused our request, needs a sign-in, or didn't answer in time.", "Open it in a browser to check it answers 200.", [`${target.status ?? "—"} ${target.url}`]);
+      push("indexing", "canonical-target", "unverified", 0, "We couldn't check the canonical URL", "It refused our request, needs a sign-in, didn't answer in time, or has a “?” in its address, which our checker never opens.", "Open it in a browser to check it answers 200.", [`${target.status ?? "—"} ${target.url}`]);
     }
   }
 
@@ -1207,7 +1207,7 @@ export function auditFindings(fetched: FetchedPage, page: ParsedPage | null, sit
       if (outcome === "broken") push("social", "og-image-live", "fail", 4, `The share image (og:image) is missing (${status ?? "no such domain"})`, "Shared links will show no picture, which costs most of their clicks.", "Point og:image at an image that exists, ideally 1200×630.", [site.ogImage.url]);
       else if (outcome === "ok" && contentType && !/^image\//i.test(contentType)) push("social", "og-image-live", "fail", 4, `The share image (og:image) is not an image (${contentType.split(";")[0]})`, "Platforms can't show a page as a picture, so shared links appear without one.", "Point og:image at the image file itself.", [site.ogImage.url]);
       else if (outcome === "ok") push("social", "og-image-live", "pass", 4, "The share image loads", "Platforms can fetch it when the page is shared.", undefined, [site.ogImage.url]);
-      else push("social", "og-image-live", "unverified", 0, "We couldn't check the share image", "It refused our request or didn't answer in time; platforms may still fetch it.", undefined, [`${status ?? "—"} ${site.ogImage.url}`]);
+      else push("social", "og-image-live", "unverified", 0, "We couldn't check the share image", "It refused our request, didn't answer in time, or needs the “?” part of its address, which our checker never sends; platforms may still fetch it.", undefined, [`${status ?? "—"} ${site.ogImage.url}`]);
     }
     if (!og["twitter:card"]) push("social", "twitter", "info", 0, "No twitter:card tag", "X uses it to choose the card for shared links, and may show a small card or none without it.", "Add <meta name=\"twitter:card\" content=\"summary_large_image\">.");
     else push("social", "twitter", "pass", 0, `twitter:card is ${og["twitter:card"]}`, "Shares on X get a proper card.");

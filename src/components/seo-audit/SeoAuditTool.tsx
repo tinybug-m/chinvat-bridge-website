@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/system/Button";
 import { track } from "@/components/site/Analytics";
+import { PAGES_PER_DAY, SAVED_HOURS, ago } from "@/lib/seo-audit/limits";
 import type { AuditEvent, AuditReport, AuditStage } from "@/lib/seo-audit/types";
 import { AuditProgress } from "./AuditProgress";
 import { AuditReportView, type PerformanceState } from "./AuditReport";
@@ -11,9 +12,10 @@ import { AuditReportView, type PerformanceState } from "./AuditReport";
  * The audit form and its live progress. Posts to /api/seo-audit and reads the newline-delimited JSON
  * stream as it arrives: the progress panel (AuditProgress) shows each step, the report renders as soon as the crawl is done, and
  * PageSpeed results fold in when Google answers. The audited address goes into ?url= so the page
- * can be shared; opening such a link runs the audit again (people only, never crawlers), unless this
- * tab audited the same address in the last half hour: then the saved result shows at once (a refresh
- * costs nothing) with a button to run a fresh audit for someone who has just changed their site.
+ * can be shared; opening such a link asks the API (people only, never crawlers), unless this tab
+ * audited the same address in the last half hour. A page audited in the last day comes back as its saved
+ * report, from this tab or from the API ("saved" event), with its age and a button to check it again for
+ * someone who has just changed their site. When that is refused, the report on screen stays.
  */
 
 type State =
@@ -52,17 +54,22 @@ export function SeoAuditTool() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const targetRef = useRef("");
-  /** When the result on screen was loaded from this tab's saved copy rather than run now. */
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  /** Set when the result on screen is an earlier one (this tab's copy, or the API's) rather than run now. */
+  const [saved, setSaved] = useState<{ at: number; ago: string } | null>(null);
+  /** Why "Check again" was refused, beside the report it leaves on screen. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const shown = useRef<Saved | null>(null);
 
-  const run = useCallback(async (target: string) => {
+  const run = useCallback(async (target: string, fresh = false) => {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
     // A new clock for each run.
     const runId = Date.now();
     setUrl(target);
-    setSavedAt(null);
+    const before = fresh ? shown.current : null;
+    setSaved(null);
+    setRefusal(null);
     targetRef.current = target;
     setState({ status: "running", target, runId, stage: "page", report: null, performance: { status: "idle" } });
 
@@ -71,7 +78,7 @@ export function SeoAuditTool() {
       response = await fetch("/api/seo-audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: target }),
+        body: JSON.stringify(fresh ? { url: target, fresh } : { url: target }),
         signal: controller.signal,
       });
     } catch {
@@ -80,7 +87,14 @@ export function SeoAuditTool() {
     }
     if (!response.ok || !response.body) {
       const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-      setState({ status: "error", message: body?.error?.message ?? "The audit could not start. Please try again." });
+      const message = body?.error?.message ?? "The audit could not start. Please try again.";
+      if (before) {
+        setSaved({ at: before.at, ago: ago(before.at, Date.now()) });
+        setRefusal(message);
+        setState({ status: "done", report: before.report, performance: before.performance });
+      } else {
+        setState({ status: "error", message });
+      }
       return;
     }
 
@@ -101,6 +115,9 @@ export function SeoAuditTool() {
         case "stage":
           if (event.stage === "performance") performance = { status: "running" };
           setState({ status: "running", target, runId, stage: event.stage, report, performance });
+          break;
+        case "saved":
+          setSaved({ at: Date.parse(event.at), ago: ago(Date.parse(event.at), Date.now()) });
           break;
         case "report":
           report = event.report;
@@ -148,24 +165,27 @@ export function SeoAuditTool() {
 
   // A finished audit is kept for this tab, so a refresh shows it instead of running it again.
   useEffect(() => {
-    if (state.status !== "done" || savedAt !== null || !targetRef.current) return;
+    if (state.status !== "done") return;
+    const at = saved?.at ?? Date.now();
+    shown.current = { at, report: state.report, performance: state.performance };
+    if (saved || !targetRef.current) return;
     // Without speed the result is incomplete: a refresh should try Google's test again.
     if (state.performance.status === "unavailable") return;
-    writeSaved(targetRef.current, { at: Date.now(), report: state.report, performance: state.performance });
-  }, [state, savedAt]);
+    writeSaved(targetRef.current, shown.current);
+  }, [state, saved]);
 
-  // A shared link (?url=) runs the audit again, for people only, unless this tab has it saved.
+  // A shared link (?url=) asks for the audit, for people only, unless this tab has it saved.
   useEffect(() => {
     const shared = new URLSearchParams(window.location.search).get("url");
     if (!shared || looksAutomated()) return;
     // After the first paint, so the page shows before the audit takes over.
     const start = setTimeout(() => {
-      const saved = readSaved(shared);
-      if (!saved) return void run(shared);
+      const copy = readSaved(shared);
+      if (!copy) return void run(shared);
       targetRef.current = shared;
       setUrl(shared);
-      setSavedAt(saved.at);
-      setState({ status: "done", report: saved.report, performance: saved.performance });
+      setSaved({ at: copy.at, ago: ago(copy.at, Date.now()) });
+      setState({ status: "done", report: copy.report, performance: copy.performance });
     }, 0);
     return () => {
       clearTimeout(start);
@@ -219,7 +239,7 @@ export function SeoAuditTool() {
           </Button>
         </div>
         <p id="seo-audit-hint" className="mt-3 text-small text-ink-muted">
-          One page, its robots.txt and sitemap, and a sample of links.
+          Up to {PAGES_PER_DAY} pages per website a day. We check each page without anything after a “?”, and show its report again for {SAVED_HOURS} hours.
         </p>
         {state.status === "error" ? (
           <p id="seo-audit-error" role="alert" className="mt-4 text-small font-medium text-signal-error">
@@ -230,14 +250,16 @@ export function SeoAuditTool() {
 
       {running ? <AuditProgress key={state.runId} stage={state.stage} target={state.target} /> : null}
 
-      {state.status === "done" && savedAt !== null ? (
+      {state.status === "done" && saved ? (
         <div className="mt-10 flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between print:hidden">
           <p className="text-small text-ink-soft">
-            Saved result from {new Date(savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Changed something on the site since?
+            {refusal ? <span role="alert">{refusal} This report was made {saved.ago}.</span> : <>Checked {saved.ago}. Changed something on the site since?</>}
           </p>
-          <Button type="button" variant="secondary" onClick={() => void run(targetRef.current)}>
-            Run a fresh audit
-          </Button>
+          {refusal ? null : (
+            <Button type="button" variant="secondary" onClick={() => void run(targetRef.current, true)}>
+              Check again
+            </Button>
+          )}
         </div>
       ) : null}
 

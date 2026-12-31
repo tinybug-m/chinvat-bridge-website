@@ -34,17 +34,22 @@ export const USER_AGENT = `${BOT_TOKEN}/1.0 (+${SITE_URL}/tools/seo-audit/bot)`;
 export const manners = new AsyncLocalStorage<Politeness>();
 
 export class FetchFailure extends Error {
+  readonly code: "blocked" | "dns" | "timeout" | "network" | "refused" | "too_many_redirects" | "tls" | "disallowed" | "unread" | "busy" | "query";
+  readonly url?: string;
   constructor(
     /**
      * refused: the server dropped the connection without answering, usually bot protection.
      * disallowed, unread, busy: we didn't ask, because of the site's robots.txt or a 429 (politeness.ts).
+     * query: we didn't ask, because the address has a "?" (fetchOnce).
      */
-    readonly code: "blocked" | "dns" | "timeout" | "network" | "refused" | "too_many_redirects" | "tls" | "disallowed" | "unread" | "busy",
+    code: FetchFailure["code"],
     message: string,
     /** disallowed: the address robots.txt keeps us from. */
-    readonly url?: string,
+    url?: string,
   ) {
     super(message);
+    this.code = code;
+    this.url = url;
   }
 }
 
@@ -106,8 +111,13 @@ function decoder(encoding: string | undefined, source: Readable): Readable {
   }
 }
 
-/** One request, no redirects followed, if the site's robots.txt lets our checker make it. */
+/**
+ * One request, no redirects followed, if the site's robots.txt lets our checker make it. Never to an
+ * address with a query string, wherever it came from (the visitor, a link, a sitemap or a redirect):
+ * those can search, change or test somebody else's site, and every request the tool makes passes here.
+ */
 export async function fetchOnce(url: URL, options: FetchOptions): Promise<FetchResponse> {
+  if (url.search) throw new FetchFailure("query", "The page sends visitors on to an address with a “?” in it, which our checker never opens.", url.href);
   const polite = manners.getStore();
   // Private addresses are refused in request(), before robots.txt there could be asked for.
   if (polite && checkUrl(new URL(url)).ok) {
