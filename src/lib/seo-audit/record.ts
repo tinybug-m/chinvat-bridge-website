@@ -10,7 +10,7 @@ import { DAY_SECONDS, pageKey, siteOf } from "./limits";
  * not break somebody's audit.
  */
 
-export type AuditOutcome = "completed" | "blocked" | "unreachable" | "failed" | "saved" | "limited-visitor" | "limited-host" | "limited-pages";
+export type AuditOutcome = "completed" | "blocked" | "unreachable" | "failed" | "saved" | "decoy" | "limited-visitor" | "limited-host" | "limited-pages";
 
 export interface AuditSubmission {
   url: string;

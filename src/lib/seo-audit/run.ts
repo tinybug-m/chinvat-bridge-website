@@ -1,15 +1,14 @@
 import "server-only";
 import { gunzipSync } from "node:zlib";
+import { assembleReport } from "./assemble";
 import { detectBlock } from "./challenge";
-import { auditFindings, classifyLink, robotsState, schemaNodes, type LinkOutcome, type SampledPage, type SiteSignals } from "./checks";
-import { crawlerAccess } from "./crawlers";
+import { classifyLink, type LinkOutcome, type SampledPage, type SiteSignals } from "./checks";
 import { googleDirectives, keepsOut } from "./directives";
 import { decodeBody, fetchFollowing, fetchOnce, FetchFailure, manners, type FetchResponse } from "./fetch";
 import { readPage, type ParsedPage } from "./page";
 import { BOT_TOKEN, Politeness, type RobotsAnswer } from "./politeness";
 import { parseRobots } from "./robots";
-import { scoreReport } from "./report";
-import type { AuditReport, AuditStage, Blocked, PageFacts } from "./types";
+import type { AuditReport, AuditStage, Blocked } from "./types";
 import { checkUrl, withoutTracking } from "./url";
 
 /*
@@ -494,43 +493,5 @@ async function audit(target: URL, onStage: (stage: AuditStage) => void, polite: 
     certificateExpires: response.certificateExpires ?? null,
     blocked,
   };
-  const scored = scoreReport(auditFindings(fetched, page, site), blocked ?? undefined);
-
-  const schemaTypes = page
-    ? page.jsonLd.flatMap((j) => schemaNodes(j.value)).flatMap((n) => [n["@type"]].flat().filter((t): t is string => typeof t === "string"))
-    : [];
-  const facts: PageFacts = {
-    finalUrl: finalUrl.href,
-    status: response.status,
-    redirects: hops,
-    contentType: response.headers["content-type"] ?? null,
-    title: page?.titles[0] ?? null,
-    description: page?.descriptions[0] ?? null,
-    canonical: page?.canonicals[0] ?? null,
-    robots: [...(page?.robotsMeta ?? []), ...response.robotsHeaders].join("; ") || null,
-    lang: page?.lang ?? null,
-    h1: page?.headings.filter((h) => h.level === 1).map((h) => h.text) ?? [],
-    headings: page?.headings.slice(0, 60) ?? [],
-    wordCount: page?.wordCount ?? 0,
-    internalLinks: page ? new Set(page.links.filter((l) => l.url && l.internal).map((l) => l.url)).size : 0,
-    externalLinks: page ? new Set(page.links.filter((l) => l.url && !l.internal).map((l) => l.url)).size : 0,
-    images: page?.images.length ?? 0,
-    imagesWithoutAlt: page?.images.filter((i) => i.alt === null).length ?? 0,
-    structuredDataTypes: [...new Set([...schemaTypes, ...(page?.microdataTypes ?? [])])],
-    htmlBytes: response.body.length,
-    transferBytes: response.transferBytes,
-    responseMs: response.ttfbMs,
-    compression: response.headers["content-encoding"] ?? null,
-    server: response.headers.server ?? null,
-  };
-
-  return {
-    requestedUrl: target.href,
-    finalUrl: finalUrl.href,
-    auditedAt: new Date().toISOString(),
-    ...scored,
-    ...(blocked ? { blocked } : {}),
-    crawlers: crawlerAccess(site.robots.text !== null ? parseRobots(site.robots.text) : null, robotsState(site), finalUrl.pathname + finalUrl.search),
-    facts,
-  };
+  return assembleReport(fetched, page, site);
 }

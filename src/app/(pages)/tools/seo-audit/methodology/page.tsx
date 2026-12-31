@@ -42,6 +42,7 @@ const LIMITS = [
   { title: "Our server, not Google's", body: "Response times are measured once from our server. Firewalls may treat our request differently from Googlebot's, which is why bot protection is reported as not checked." },
   { title: "Permission, not access", body: "robots.txt says what a crawler is allowed to do. Whether a firewall lets it through can only be seen by the crawler itself, so the audit never claims a crawler can reach a page." },
   { title: "Eligibility, not a guarantee", body: "Structured data with every required property can earn a rich result; Google decides whether to show one. Nothing here measures rankings." },
+  { title: "Misuse", body: "When someone uses the tool to probe a website instead of checking a page, we stop visiting that website for them, and the results they see may not be real." },
   { title: "Addresses without the “?”", body: "Anything after a “?” is left out of the address, and links, sitemaps and redirects that need one are not opened. An image is tested without it, and only counted when it loads." },
   { title: "A few pages a day, saved for a day", body: `Each website gets ${PAGES_PER_DAY} different pages in ${SAVED_HOURS} hours, counted across everyone. A report is shown again for ${SAVED_HOURS} hours instead of visiting the site, and “Check again” makes a new one up to ${RECHECKS_PER_DAY} times a day per website. We also keep a short record of each audit (the address, the score and when).` },
 ];

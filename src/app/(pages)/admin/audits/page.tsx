@@ -25,6 +25,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   "limited-host": "Rate-limited (site)",
   "limited-pages": "Refused (3 pages a day)",
   saved: "Saved report shown",
+  decoy: "Spam: fake result shown",
 };
 
 interface Run {

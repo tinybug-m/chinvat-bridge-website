@@ -4,6 +4,7 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { readBodyLimited } from "@/lib/read-body";
 import { PageSpeedUnavailable, runPageSpeed } from "@/lib/seo-audit/pagespeed";
 import { isTeamVisitor } from "@/lib/admin";
+import { ODD_ALLOWED, decoyAudit, looksOdd } from "@/lib/seo-audit/decoy";
 import { DAY_SECONDS, PAGES_PER_DAY, RECHECKS_PER_DAY, overPageLimit, pageKey, siteOf } from "@/lib/seo-audit/limits";
 import { finishAuditSubmission, pagesAuditedToday, startAuditSubmission, type AuditResult } from "@/lib/seo-audit/record";
 import { withPerformance } from "@/lib/seo-audit/report";
@@ -22,6 +23,8 @@ import { normaliseTarget } from "@/lib/seo-audit/url";
  * the tool cannot be used to hammer or probe somebody else's site. A page audited in the last 24 hours is
  * answered from its saved report without a visit, unless "fresh" asks again; a website gets 3 different
  * pages and 3 fresh runs a day. Query strings are dropped (url.ts) and never requested (fetch.ts).
+ * Somebody who keeps sending addresses nobody checks for SEO gets a made-up report and the website gets
+ * no visit (lib/seo-audit/decoy.ts).
  *
  * Each audit writes one line to the server log ("[seo-audit] audit {...}"): the audited host, the
  * outcome and the score, never the visitor's address or the full report. That is the tool's usage
@@ -38,6 +41,7 @@ const VISITOR_WINDOWS = [
   { name: "10m", limit: 8, windowSeconds: 10 * 60 },
   { name: "1d", limit: 40, windowSeconds: 24 * 60 * 60 },
 ];
+const ODD_WINDOWS = [{ name: "1d", limit: ODD_ALLOWED, windowSeconds: DAY_SECONDS }];
 const RECHECK_WINDOWS = [{ name: "1d", limit: RECHECKS_PER_DAY, windowSeconds: DAY_SECONDS }];
 /** Every visit to one website, whatever the reason: also holds when an audit fails and leaves no report to show. */
 const SITE_WINDOWS = [{ name: "1d", limit: PAGES_PER_DAY + RECHECKS_PER_DAY, windowSeconds: DAY_SECONDS }];
@@ -82,6 +86,26 @@ async function sendSaved(
   await finish({ outcome: "saved", finalUrl: report.finalUrl, score: final.score });
 }
 
+/** Sends the made-up report at the pace of a real audit. */
+async function sendDecoy(url: URL, send: (event: AuditEvent) => void, gone: AbortSignal): Promise<void> {
+  const { report, performance } = decoyAudit(url, new Date().toISOString().slice(0, 10));
+  const pause = (low: number, high: number) =>
+    new Promise<void>((resolve) => {
+      if (gone.aborted) return resolve();
+      const timer = setTimeout(resolve, low + Math.random() * (high - low));
+      gone.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+    });
+  send({ type: "stage", stage: "page" });
+  await pause(700, 1800);
+  send({ type: "stage", stage: "site" });
+  await pause(2500, 5000);
+  send({ type: "stage", stage: "analyse" });
+  send({ type: "report", report });
+  send({ type: "stage", stage: "performance" });
+  await pause(6000, 11_000);
+  send({ type: "performance", performance, report: withPerformance(report, performance) });
+}
+
 export async function POST(request: Request) {
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return fail("unsupported_media_type", "Send JSON.", 415);
   if (!sameOrigin(request)) return fail("forbidden", "Cross-site requests are not accepted.", 403);
@@ -110,8 +134,11 @@ export async function POST(request: Request) {
   }
   const site = siteOf(target.url.hostname);
   const page = pageKey(target.url);
-  const saved = fresh ? null : await readSavedReport(page);
-  if (!saved) {
+  // Counted by visitor and by website, as a visitor can change their connection. Never for our own team.
+  const spam =
+    !submitted.team && looksOdd(String(input)) && (await Promise.all([isRateLimited("seo-audit-odd", address, ODD_WINDOWS), isRateLimited("seo-audit-odd-site", site, ODD_WINDOWS)])).some(Boolean);
+  const saved = fresh || spam ? null : await readSavedReport(page);
+  if (!saved && !spam) {
     const audited = await pagesAuditedToday(submissionId, target.url.hostname);
     if (audited && overPageLimit(page, audited)) {
       await finish({ outcome: "limited-pages" });
@@ -153,6 +180,13 @@ export async function POST(request: Request) {
         (performance) => ({ ok: true as const, performance }),
         (error: unknown) => ({ ok: false as const, reason: error instanceof PageSpeedUnavailable ? error.message : "Performance could not be measured." }),
       );
+      if (spam) {
+        await sendDecoy(target.url, send, gone.signal);
+        await finish({ outcome: "decoy", durationMs: Date.now() - started });
+        send({ type: "done" });
+        if (open) controller.close();
+        return;
+      }
       if (saved) {
         await sendSaved(saved, { send, measureSpeed, page, finish });
         send({ type: "done" });
