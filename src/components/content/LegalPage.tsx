@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Container } from "@/components/system/Container";
 import { PageHeader } from "@/components/system/PageHeader";
@@ -29,7 +30,8 @@ export async function legalMetadata(path: string): Promise<Metadata> {
   };
 }
 
-export async function LegalPage({ path }: { path: string }) {
+/** `children` follow the text: a control the document talks about. */
+export async function LegalPage({ path, children }: { path: string; children?: ReactNode }) {
   const [page, { settings }] = await Promise.all([legalPage(path), getSiteChrome()]);
   const ctx = { email: settings.contactEmail, published: new Set<string>() };
   return (
@@ -44,6 +46,7 @@ export async function LegalPage({ path }: { path: string }) {
         <Prose className="lg:col-span-7 lg:col-start-4">
           <p className="text-lede text-ink">{inlines(page.lede, ctx)}</p>
           <RichText content={page.body} email={settings.contactEmail} />
+          {children}
         </Prose>
       </Container>
     </SiteShell>

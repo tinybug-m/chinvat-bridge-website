@@ -10,6 +10,8 @@ import { whenLoadedAndIdle } from "@/lib/after-load";
  * - no query string reaches Google except campaign tags: /subscribe/success carries the Stripe
  *   session_id that /auth/checkout-login signs in with, and admin searches can hold emails;
  * - the signed-in areas (/dashboard, /admin) send nothing at all.
+ * Not rendered for a visitor who turned it off (AnalyticsSwitch.tsx). Counting only: the advertising
+ * features stay off, which is what lets it run without asking first (lib/analytics-choice.ts).
  */
 
 const PRIVATE_PREFIXES = ["/admin", "/dashboard"];
@@ -46,10 +48,10 @@ function gtag(..._args: unknown[]): void {
 
 /**
  * A GA4 event, for the few actions worth counting (the SEO audit funnel). Never pass an address,
- * an email or anything a visitor typed: GA keeps it. Harmless where GA is absent (dev, private pages).
+ * an email or anything a visitor typed: GA keeps it. Does nothing where GA is absent (turned off, dev, private pages).
  */
 export function track(name: string, params: Record<string, string | number | boolean> = {}): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !configured) return;
   gtag("event", name, params);
 }
 
@@ -103,7 +105,7 @@ export function Analytics({ id }: { id: string }) {
     if (!configured) {
       configured = true;
       gtag("js", new Date());
-      gtag("config", id, { send_page_view: false });
+      gtag("config", id, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
     }
     gtag("event", "page_view", { page_location: pageLocation, page_title: document.title });
   }, [pathname, id]);
