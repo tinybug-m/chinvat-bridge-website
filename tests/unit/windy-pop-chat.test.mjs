@@ -16,7 +16,8 @@ register(
 
 const base = "../../src/lib/windy-pop/";
 const schema = await import(base + "chat-schema.ts");
-const { buildSystemPrompt, FALLBACK_PROMPT } = await import(base + "prompt.ts");
+const { buildSystemPrompt, FALLBACK_PROMPT, FAQ, planLines } = await import(base + "prompt.ts");
+const { parseInline } = await import("../../src/components/windy-pop/markdown.ts");
 const { classifyError, WindyError } = await import(base + "errors.ts");
 const limits = await import(base + "limits.ts");
 const { streamGemini } = await import(base + "gemini.ts");
@@ -72,10 +73,12 @@ test("prompt includes services, rules, concept/client wording, never Ltd", () =>
   assert.match(p, /Widget Wrangling/);
   assert.match(p, /alpha, beta/);
   assert.match(p, /team@example\.com/);
-  assert.match(p, /Never state prices, quotes, timelines, guarantees, client results or testimonials/);
+  assert.match(p, /state only the SEO plan prices under "SEO plans", exactly as written/);
+  assert.match(p, /Never state or estimate any other price, quote, discount or timeline/);
+  assert.match(p, /Never promise guarantees, results or testimonials/);
   assert.match(p, /DreamCo: a design concept, NOT a client/);
   assert.match(p, /RealCo: client project/);
-  assert.match(p, /Discover, Define, Build, Improve/);
+  assert.match(p, /Process:\n- Discover: Look around\./);
   assert.ok(!/\bLtd\b/.test(p) || /never write "Ltd"/.test(p));
   assert.ok(!/\bLtd\b/.test(FALLBACK_PROMPT));
   assert.match(FALLBACK_PROMPT, /Do not describe specific services/);
@@ -160,4 +163,52 @@ test("gemini.ts against the fake: ok, 429, empty, 500, blocked, slow timeout, no
     }
   })();
   assert.equal(r, "not_configured");
+});
+
+const PLANS = [
+  { name: "Starter", priceLabel: "£299", billingPeriod: "month", specs: [{ label: "Content", value: "8 assets / mo" }] },
+  { name: "Growth", priceLabel: "£499", billingPeriod: "/month", specs: [] },
+  { name: "Custom", priceLabel: "Scoped to your brief", billingPeriod: "", specs: [] },
+];
+
+test("prompt quotes only the published SEO plans, and no prices when there are none", () => {
+  assert.equal(planLines(PLANS), "- Starter: £299 a month ex. tax. Content: 8 assets / mo.\n- Growth: £499 a month ex. tax.");
+  assert.equal(planLines([]), null);
+  const withPlans = buildSystemPrompt(chrome, PLANS);
+  assert.match(withPlans, /SEO plans, as published at \/pricing \(the only prices you may state\):\n- Starter: £299 a month/);
+  assert.doesNotMatch(withPlans, /Scoped to your brief/);
+  const without = buildSystemPrompt(chrome);
+  assert.match(without, /SEO plans: none available right now; state no prices/);
+  assert.doesNotMatch(without, /£/);
+});
+
+test("prompt asks for a next step, the free audit, plain yes/no, the visitor's language and a non-empty reply", () => {
+  const p = buildSystemPrompt(chrome);
+  assert.match(p, /End with one fitting next step/);
+  assert.match(p, /"Send this conversation to the team" button under the chat/);
+  assert.match(p, /\/tools\/seo-audit \(free\), only if they mention Google/);
+  assert.match(p, /Yes-or-no questions: answer yes or no first/);
+  assert.match(p, /ask one qualifying question/);
+  assert.match(p, /Reply in the visitor's language/);
+  assert.match(p, /Never reply with nothing/);
+  assert.match(FALLBACK_PROMPT, /Send this conversation to the team/);
+});
+
+test("FAQ holds the site's facts and the owner's decisions, and never a city or invented price", () => {
+  assert.ok(buildSystemPrompt(chrome).includes(FAQ));
+  assert.match(FAQ, /no long-term contract, 30 days' notice/);
+  assert.match(FAQ, /\/tools\/seo-audit: checks a page/);
+  assert.match(FAQ, /Yes to Shopify and WordPress/);
+  assert.match(FAQ, /name no city/);
+  assert.match(FAQ, /Neither offer nor rule out meeting in person/);
+  assert.match(FAQ, /Call nothing free or fixed/);
+  assert.match(FAQ, /claim neither way/);
+  assert.match(FAQ, /Not offered: logos and brand identity, social media management, paid ads/);
+  assert.doesNotMatch(FAQ, /£|London|guarantee (?:a|first)/);
+});
+
+test("the links the prompt asks for render as site links in the chat", () => {
+  const links = (src) => parseInline(src).filter((n) => n.t === "link").map((n) => n.href);
+  assert.deepEqual(links("Try /tools/seo-audit or see /pricing."), ["/tools/seo-audit", "/pricing"]);
+  assert.deepEqual(links("Use the [contact form](/#contact)."), ["/#contact"]);
 });
