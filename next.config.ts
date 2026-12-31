@@ -45,6 +45,8 @@ const nextConfig: NextConfig = {
       // There is no services hub page; the homepage section is the hub, and the header's
       // "Services" link already goes there (owner, 21 Nov 2026).
       { source: "/services", destination: "/#services", permanent: true },
+      // People type /contact; the form is on the homepage.
+      { source: "/contact", destination: "/#contact", permanent: true },
     ];
   },
   async headers() {

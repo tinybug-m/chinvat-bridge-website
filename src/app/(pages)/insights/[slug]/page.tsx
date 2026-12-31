@@ -12,7 +12,7 @@ import { TextLink } from "@/components/system/TextLink";
 import { SiteShell } from "@/components/templates/SiteShell";
 import { formatPostDate, getArticle, getPublishedPosts, getPublishedSlugs } from "@/lib/blog";
 import { ARTICLE_AUTHOR, ARTICLE_AUTHOR_URL, SITE_URL, SITE_NAME } from "@/lib/constants";
-import { SHARED_OPEN_GRAPH } from "@/lib/metadata";
+import { SHARED_OPEN_GRAPH, documentTitle } from "@/lib/metadata";
 import { COVER_OG_SIZE, COVER_SIZE } from "@/lib/insight-covers";
 
 interface PageProps {
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const cover = post.meta.cover;
 
   return {
-    title,
+    title: documentTitle(title),
     description: post.meta.description,
     alternates: { canonical: `/insights/${post.meta.slug}` },
     openGraph: {

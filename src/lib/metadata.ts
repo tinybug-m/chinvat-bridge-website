@@ -30,8 +30,16 @@ export function sharedOpenGraph(settings: Pick<SiteSettings, "siteName" | "ogIma
   } satisfies NonNullable<Metadata["openGraph"]>;
 }
 
+/** Google cuts a longer title off in its results. */
+const TITLE_MAX = 65;
+
+/** A page's <title>: the layout adds the site name, except where that would make it too long to show. */
+export function documentTitle(title: string, siteName: string = SITE_NAME): NonNullable<Metadata["title"]> {
+  return `${title} — ${siteName}`.length > TITLE_MAX ? { absolute: title } : title;
+}
+
 interface PageMetadataInput {
-  /** The page's own title; the layout's template adds the site name in <title>. */
+  /** The page's own title; the site name is added in <title> when it fits (documentTitle). */
   title: string;
   description: string;
   /** Path of the page, e.g. "/pricing"; resolved against metadataBase. */
@@ -49,7 +57,7 @@ export function pageMetadata({ title, description, path, image }: PageMetadataIn
   const socialTitle = `${title} — ${settings?.siteName ?? SITE_NAME}`;
   const shared = settings ? sharedOpenGraph(settings) : SHARED_OPEN_GRAPH;
   return {
-    title,
+    title: documentTitle(title, settings?.siteName),
     description,
     alternates: { canonical: path },
     openGraph: { ...shared, ...(image ? { images: [{ ...image, width: 1200, height: 630 }] } : {}), type: "website", url: path, title: socialTitle, description },
