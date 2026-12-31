@@ -22,7 +22,8 @@ import { checkUrl, withoutTracking } from "./url";
  * partial score (report.ts withPerformance, score.ts partialScore).
  */
 
-const PAGE = { maxBytes: 5_000_000, timeoutMs: 15_000 };
+/** The page the visitor asked about. Its purpose matters: a site whose robots.txt fails to load still gets this one read (politeness.ts). */
+const PAGE = { maxBytes: 5_000_000, timeoutMs: 15_000, purpose: "page" as const };
 const SMALL = { maxBytes: 2_048, timeoutMs: 6_000 };
 const LINK_SAMPLE = { internal: 20, external: 10, concurrency: 6, timeoutMs: 6_000 };
 /** Internal links read as pages (GET), not just checked. */
@@ -344,11 +345,10 @@ function twinHost(host: string): string | null {
 }
 
 export class AuditError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
+  readonly code: string;
+  constructor(code: string, message: string) {
     super(message);
+    this.code = code;
   }
 }
 

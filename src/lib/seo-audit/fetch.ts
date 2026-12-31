@@ -53,6 +53,23 @@ export class FetchFailure extends Error {
   }
 }
 
+/** What went wrong with a request, in words for the visitor. */
+function failureFor(error: NodeJS.ErrnoException, hostname: string): FetchFailure {
+  if (error.code === "EBLOCKED") return new FetchFailure("blocked", "That site resolves to a private network address, so it can’t be audited.");
+  if (error.code === "ENOTFOUND" || error.code === "ENODATA") return new FetchFailure("dns", `The domain ${hostname} could not be found.`);
+  // Any other lookup failure (EAI_AGAIN, EBUSY) may be temporary, so it is not proof the domain is missing: it stays "network".
+  if (error.syscall === "getaddrinfo") return new FetchFailure("network", `We couldn’t find the domain ${hostname}. Check the spelling. If it’s right, try again in a minute.`);
+  // A reset during the TLS handshake ("socket disconnected before secure TLS connection") is a hang-up, not a certificate fault.
+  if (error.code === "ECONNRESET" || error.code === "EPIPE") {
+    return new FetchFailure(
+      "refused",
+      "The server hung up on our request without answering. The site is probably up: some hosts' bot protection drops unknown automated visitors like this audit while letting Google's crawler through. Google Search Console's URL Inspection shows what Googlebot gets.",
+    );
+  }
+  if (/CERT|SSL|TLS/i.test(error.code ?? "") || /certificate|ssl|tls/i.test(error.message)) return new FetchFailure("tls", `The site’s HTTPS certificate was rejected: ${error.message}.`);
+  return new FetchFailure("network", `The site could not be reached (${error.code ?? error.message}).`);
+}
+
 const guardedLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { all: true, verbatim: true }, (error, addresses: LookupAddress[]) => {
     if (error) return callback(error, "", 0);
@@ -218,26 +235,7 @@ function send(url: URL, options: FetchOptions): Promise<FetchResponse> {
       },
     );
     const deadline = setTimeout(() => fail(new FetchFailure("timeout", `No complete response within ${Math.round(options.timeoutMs / 1000)} seconds.`)), options.timeoutMs);
-    request.on("error", (error: NodeJS.ErrnoException) => {
-      if (error.code === "EBLOCKED") return fail(new FetchFailure("blocked", "That site resolves to a private network address, so it can’t be audited."));
-      // EAI_AGAIN is a temporary resolver failure, not proof the domain is missing: it stays "network".
-      if (error.code === "ENOTFOUND" || error.code === "ENODATA") {
-        return fail(new FetchFailure("dns", `The domain ${url.hostname} could not be found.`));
-      }
-      // A reset during the TLS handshake ("socket disconnected before secure TLS connection") is a hang-up, not a certificate fault.
-      if (error.code === "ECONNRESET" || error.code === "EPIPE") {
-        return fail(
-          new FetchFailure(
-            "refused",
-            "The server hung up on our request without answering. The site is probably up: some hosts' bot protection drops unknown automated visitors like this audit while letting Google's crawler through. Google Search Console's URL Inspection shows what Googlebot gets.",
-          ),
-        );
-      }
-      if (/CERT|SSL|TLS/i.test(error.code ?? "") || /certificate|ssl|tls/i.test(error.message)) {
-        return fail(new FetchFailure("tls", `The site’s HTTPS certificate was rejected: ${error.message}.`));
-      }
-      fail(new FetchFailure("network", `The site could not be reached (${error.code ?? error.message}).`));
-    });
+    request.on("error", (error: NodeJS.ErrnoException) => fail(failureFor(error, url.hostname)));
     request.on("socket", (socket) => {
       socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () => (connected = performance.now()));
     });
